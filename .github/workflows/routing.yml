@@ -1,0 +1,37 @@
+name: Routing data
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/routing.yml']
+
+permissions:
+  contents: write
+
+concurrency: routing.yml
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PBF: https://download.geofabrik.de/europe/greece-latest.osm.pbf
+
+jobs:
+  routing:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir d && cd d && curl -fsSL -o greece.osm.pbf $PBF && chmod -R 777 .
+          docker pull ghcr.io/valhalla/valhalla:3.9.2 && IMG=ghcr.io/valhalla/valhalla:3.9.2 || IMG=ghcr.io/valhalla/valhalla:latest
+          docker run --rm --user root -v $PWD:/d -w /d $IMG bash -c '
+            set -e
+            mkdir -p tiles
+            valhalla_build_config --mjolnir-tile-dir /d/tiles --mjolnir-tile-extract /d/valhalla.tar --mjolnir-admin /d/admin.sqlite --mjolnir-timezone /d/tz.sqlite > /d/c.json
+            (mkdir /tmp/tz && cd /tmp/tz && valhalla_build_timezones > /d/tz.sqlite) || true
+            ls -la /d
+            valhalla_build_admins -c /d/c.json /d/greece.osm.pbf
+            valhalla_build_tiles -c /d/c.json /d/greece.osm.pbf 2>&1 | tail -30
+            valhalla_build_extract -c /d/c.json -v --overwrite
+            valhalla_service /d/c.json route "{\"locations\":[{\"lat\":40.6365,\"lon\":22.9445},{\"lat\":40.0969,\"lon\":23.3119}],\"costing\":\"auto\",\"language\":\"el-GR\"}" 2>/dev/null | head -c 1500'
+          ls -la
+          sudo chmod 644 valhalla.tar
+          gh release upload data valhalla.tar --clobber -R $GITHUB_REPOSITORY
+
