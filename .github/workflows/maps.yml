@@ -1,0 +1,119 @@
+name: Maps
+
+# Once a month, and whenever the tools change: fresh maps of Greece from OpenStreetMap.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 1 2 * *'
+  push:
+    paths: ['.github/workflows/maps.yml', 'tools/build_search.py', 'tools/slim_tiles.py']
+
+permissions:
+  contents: write
+
+concurrency: maps
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  XZ: xz -T1 --lzma2=preset=6e,dict=32MiB,lc=1,lp=3,pb=3
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -o greece.osm.pbf https://download.geofabrik.de/europe/greece-latest.osm.pbf
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with: { name: pbf, path: greece.osm.pbf, compression-level: 0, retention-days: 1 }
+
+  tiles:
+    needs: fetch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pbf }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
+          java -Xmx11g -jar planetiler.jar --download --osm-path=greece.osm.pbf --output=full.pmtiles --languages=el,en --force
+          pip install --break-system-packages -q pmtiles mapbox-vector-tile deflate
+          mkdir out && python3 tools/slim_tiles.py full.pmtiles out/greece.pmtiles && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: part-tiles, path: out, compression-level: 0, retention-days: 1 }
+
+  routing:
+    needs: fetch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pbf, path: d }
+      - run: |
+          cd d && chmod -R 777 .
+          docker run --rm --user root -v $PWD:/d -w /d ghcr.io/valhalla/valhalla:3.9.2 bash -c '
+            set -e
+            mkdir -p tiles
+            valhalla_build_config --mjolnir-tile-dir /d/tiles --mjolnir-tile-extract /d/valhalla.tar --mjolnir-admin /d/admin.sqlite --mjolnir-timezone /d/tz.sqlite > /d/c.json
+            sed -i -E "s/\"include_(bicycle|pedestrian)\": true/\"include_\1\": false/" /d/c.json
+            (mkdir /tmp/tz && cd /tmp/tz && valhalla_build_timezones > /d/tz.sqlite) || true
+            valhalla_build_admins -c /d/c.json /d/greece.osm.pbf 2>&1 | tail -3
+            valhalla_build_tiles -c /d/c.json /d/greece.osm.pbf 2>&1 | tail -5
+            valhalla_build_extract -c /d/c.json -v --overwrite 2>&1 | tail -3
+            valhalla_service /d/c.json route "{\"locations\":[{\"lat\":40.6365,\"lon\":22.9445},{\"lat\":40.0969,\"lon\":23.3119}],\"costing\":\"auto\",\"language\":\"el-GR\"}" 2>/dev/null > /d/route.json'
+          sudo chmod 644 valhalla.tar route.json
+          python3 -c "
+          import json; s=open('route.json').read(); t=json.loads(s[s.index('{'):s.rindex('}')+1])['trip']['summary']; print(t); assert 60<t['length']<110"
+          mkdir out && stat -c %s valhalla.tar > out/valhalla.size && $XZ -c valhalla.tar > out/valhalla.bin && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: part-routing, path: d/out, compression-level: 0, retention-days: 1 }
+
+  search:
+    needs: fetch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pbf }
+      - run: |
+          pip install --break-system-packages -q osmium
+          python3 tools/build_search.py greece.osm.pbf search.db
+          python3 -c "
+          import sqlite3; c=sqlite3.connect('search.db'); n=c.execute('select count(*) from item').fetchone()[0]; print(n); assert n>200000
+          assert c.execute('select 1 from fts where fts match ? limit 1',('θεσσαλονικη*',)).fetchone()"
+          mkdir out && stat -c %s search.db > out/search.size && $XZ -c search.db > out/search.bin && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: part-search, path: out, compression-level: 0, retention-days: 1 }
+
+  # Nothing reaches the phones unless all three parts were built and look right.
+  publish:
+    needs: [tiles, routing, search]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'part-*', path: p, merge-multiple: true }
+      - run: |
+          ID=$(date -u +%Y-%m-%d)-$GITHUB_RUN_NUMBER python3 - <<'P'
+          import json, os, hashlib
+          i = os.environ['ID']; old = json.load(open('maps/latest.json')) if os.path.exists('maps/latest.json') else None; fs = []
+          for n in ('greece.pmtiles', 'valhalla.bin', 'search.bin'):
+              h = hashlib.sha256()
+              with open('p/' + n, 'rb') as f:
+                  for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+              s = os.path.getsize('p/' + n); q = f'p/{n[:-4]}.size'
+              if old:
+                  was = next(x['bytes'] for x in old['files'] if x['name'] == n); assert s > was * .85, (n, s, was)
+              fs.append({'name': n, 'asset': f'{i}-{n}', 'bytes': s, 'raw': int(open(q).read()) if n.endswith('.bin') else s, 'sha256': h.hexdigest()})
+              os.rename('p/' + n, f'p/{i}-{n}')
+          os.makedirs('maps', exist_ok=True); json.dump({'format': 1, 'id': i, 'files': fs}, open('maps/latest.json', 'w'), indent=1); print(open('maps/latest.json').read())
+          P
+          gh release upload data p/*.pmtiles p/*.bin --clobber
+          cp maps/latest.json maps.json && gh release upload data maps.json --clobber
+          # Keep this month's files and the previous ones, in case a phone is still downloading them.
+          gh release view data --json assets --jq '.assets[].name' | grep -E '^20[0-9]{2}-' | sed -E 's/^([0-9-]+)-(greece|valhalla|search)\..*/\1/' | sort -u -t- -k1,1 -k2,2 -k3,3 -k4,4n | head -n -2 | while read o; do
+            for n in greece.pmtiles valhalla.bin search.bin; do gh release delete-asset data "$o-$n" -y || true; done; done
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add maps/latest.json && git commit -qm "Maps $(python3 -c "import json;print(json.load(open('maps/latest.json'))['id'])")" && git pull -q --rebase && git push -q
