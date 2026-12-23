@@ -64,7 +64,7 @@ def point(t, lat, lon):
             if (k, v) not in UNNAMED or t.get('access') in ('private','no'): continue
             n = hit[0]
         elif k == 'amenity' and v == 'parking' and t.get('access') == 'private': continue
-        pois.append((n, a, hit[0], hit[1], hit[2] + (18 if ('wikidata' in t or 'wikipedia' in t) else 0), lat, lon))
+        pois.append((n, a, hit[0], hit[1], hit[2] + (18 if ('wikidata' in t or 'wikipedia' in t) else 0) + (25 if 'iata' in t else 0), lat, lon))
         break
 
 fp = osmium.FileProcessor(SRC).with_locations().with_areas()
@@ -116,7 +116,7 @@ for n, a, k, lat, lon, w in sorted(places, key=lambda p: -PLACE[p[2]][1]):
     key = (n, round(lat, 1), round(lon, 1))
     if key in seen: continue
     seen.add(key)
-    add(n, a, PLACE[k][0], '', PLACE[k][1] + 4*w, lat, lon, area(lat, lon, n))
+    add(n, a, PLACE[k][0], '', PLACE[k][1] + 4*w, lat, lon, '' if k == 'city' else area(lat, lon, n))
 for n, segs in streets.items():
     g = defaultdict(list)
     for (pt, a, c) in segs: g[area(*pt)].append((pt, a, c))

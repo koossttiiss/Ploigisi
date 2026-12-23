@@ -18,12 +18,19 @@ class Search(c: Context) {
     fun find(text: String, lat: Double, lon: Double): List<Place> {
         val n = norm(text)
         if (n.length < 2) return emptyList()
+        val r = match(n, lat, lon)
+        // Many house numbers are missing from the map; the street itself is the next best thing.
+        val plain = n.split(' ').filterNot { it[0].isDigit() }.joinToString(" ")
+        return if (r.isEmpty() && plain.length > 1 && plain != n) match(plain, lat, lon) else r
+    }
+
+    private fun match(n: String, lat: Double, lon: Double): List<Place> {
         val match = n.split(' ').joinToString(" ") { "$it*" }
         return rows("""SELECT i.name,i.kind,i.area,i.lat,i.lon,
-            i.score + CASE WHEN i.nn=? THEN 45 WHEN i.nn LIKE ?||'%' THEN 18 ELSE 0 END
+            i.score + CASE WHEN i.nn=? THEN 45 WHEN i.nn LIKE ?||'%' THEN 18 WHEN i.nn LIKE '% '||?||'%' THEN 10 ELSE 0 END
             - CASE WHEN i.score<60 THEN MIN(48,(ABS(i.lat-?)+ABS(i.lon-?))*70) ELSE MIN(25,(ABS(i.lat-?)+ABS(i.lon-?))*12) END AS s
             FROM fts JOIN item i ON i.id=fts.docid WHERE fts MATCH ? ORDER BY s DESC LIMIT 40""",
-            arrayOf(n, n, "$lat", "$lon", "$lat", "$lon", match))
+            arrayOf(n, n, n, "$lat", "$lon", "$lat", "$lon", match))
     }
 
     fun nearby(kind: String, lat: Double, lon: Double): List<Place> =

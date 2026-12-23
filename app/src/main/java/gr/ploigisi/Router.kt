@@ -2,7 +2,6 @@ package gr.ploigisi
 
 import android.content.Context
 import com.valhalla.valhalla.Valhalla
-import com.valhalla.valhalla.config.ValhallaConfigFactory
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,7 +23,14 @@ class Route(val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>, v
 }
 
 class Router(c: Context) {
-    private val engine = Valhalla(c, ValhallaConfigFactory.usingTileExtract(Data.file(c, "valhalla.tar").path))
+    private val engine: Valhalla
+
+    init {
+        val base = Valhalla::class.java.getResourceAsStream("/com/valhalla/valhalla/default.json")!!.use { it.readBytes().decodeToString() }
+        val conf = JSONObject(base).apply { getJSONObject("mjolnir").put("tile_extract", Data.file(c, "valhalla.tar").path) }
+        val f = Data.file(c, "valhalla.json"); f.writeText(conf.toString())
+        engine = Valhalla(f.path)
+    }
 
     @Synchronized fun route(aLat: Double, aLon: Double, heading: Double?, bLat: Double, bLon: Double, tolls: Boolean): Route {
         val from = JSONObject().put("lat", aLat).put("lon", aLon).put("radius", 15)

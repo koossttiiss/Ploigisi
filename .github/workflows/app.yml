@@ -25,7 +25,10 @@ jobs:
         run: |
           cd app/src/main/assets
           gh release download data -R $GITHUB_REPOSITORY -p '*.pmtiles' -p '*.tar' -p '*.db'
-          gh api repos/$GITHUB_REPOSITORY/releases/tags/data --jq '[.assets[]|select(.name!="greece.pmtiles")|.updated_at]|sort|join(" ")' > data.txt
+          for f in valhalla.tar search.db; do
+            echo "$f $(stat -c %s $f) $(md5sum < $f | cut -c1-12)" >> data.txt
+            gzip -9 -c $f > ${f%.*}.bin && rm $f
+          done
           cat data.txt; ls -la
       - name: Build
         run: |

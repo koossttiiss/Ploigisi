@@ -25,6 +25,7 @@ jobs:
             set -e
             mkdir -p tiles
             valhalla_build_config --mjolnir-tile-dir /d/tiles --mjolnir-tile-extract /d/valhalla.tar --mjolnir-admin /d/admin.sqlite --mjolnir-timezone /d/tz.sqlite > /d/c.json
+            sed -i -E "s/\"include_(bicycle|pedestrian)\": true/\"include_\1\": false/" /d/c.json; grep include_ /d/c.json
             (mkdir /tmp/tz && cd /tmp/tz && valhalla_build_timezones > /d/tz.sqlite) || true
             ls -la /d
             valhalla_build_admins -c /d/c.json /d/greece.osm.pbf

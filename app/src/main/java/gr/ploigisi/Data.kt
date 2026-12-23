@@ -2,8 +2,12 @@ package gr.ploigisi
 
 import android.content.Context
 import java.io.File
+import java.util.zip.GZIPInputStream
 
-/** Routing tiles and the search database need real files, so they are copied out of the APK once. */
+/**
+ * Routing tiles and the search database need real files, so they are unpacked from the APK once.
+ * data.txt holds one line per file: name, unpacked size, and the build it came from.
+ */
 object Data {
     private val files = listOf("valhalla.tar", "search.db")
     fun file(c: Context, name: String) = File(c.noBackupFilesDir, name)
@@ -19,7 +23,7 @@ object Data {
     fun install(c: Context, progress: (Int) -> Unit): String? {
         try {
             file(c, "data.txt").delete()
-            val total = files.sumOf { n -> c.assets.openFd(n).use { it.length } }
+            val total = stamp(c).lines().sumOf { it.split(" ")[1].toLong() }
             val have = files.sumOf { file(c, it).length() }
             if (c.noBackupFilesDir.usableSpace + have < total + 50_000_000)
                 return "Δεν υπάρχει αρκετός χώρος. Ελευθέρωσε ${total / 1_000_000 + 50} MB και άνοιξε ξανά την εφαρμογή."
@@ -27,7 +31,7 @@ object Data {
             val buf = ByteArray(1 shl 20)
             for (n in files) {
                 file(c, n).delete()
-                c.assets.open(n).use { i -> file(c, n).outputStream().use { o ->
+                GZIPInputStream(c.assets.open("${n.substringBefore('.')}.bin"), 1 shl 16).use { i -> file(c, n).outputStream().use { o ->
                     while (true) {
                         val r = i.read(buf); if (r < 0) break
                         o.write(buf, 0, r); done += r
@@ -38,7 +42,7 @@ object Data {
             file(c, "data.txt").writeText(stamp(c))
             return null
         } catch (e: Exception) {
-            return "Οι χάρτες δεν αντιγράφηκαν: ${e.message}"
+            return "Οι χάρτες δεν ετοιμάστηκαν: ${e.message}"
         }
     }
 }

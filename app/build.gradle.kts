@@ -17,7 +17,7 @@ android {
     buildTypes {
         release { isMinifyEnabled = false } // signed outside the public repository
     }
-    androidResources { noCompress += listOf("pmtiles", "tar", "db", "pbf", "ttf") }
+    androidResources { noCompress += listOf("pmtiles", "bin", "pbf", "ttf") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     lint { abortOnError = false; checkReleaseBuilds = false }
 }
@@ -25,6 +25,9 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation("org.maplibre.gl:android-sdk:13.8.1")
-    implementation("io.github.rallista:valhalla-mobile:0.6.1")
+    implementation("io.github.rallista:valhalla-mobile:0.6.6")
+    implementation("io.github.rallista:valhalla-models:0.6.0")
+    implementation("io.github.rallista:valhalla-models-config:0.6.0")
+    implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
     implementation("androidx.core:core-ktx:1.13.1")
 }
