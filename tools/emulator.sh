@@ -25,9 +25,9 @@ adb logcat -c; (adb logcat -v time > shots/log.txt) &
 adb shell am start -W -n gr.ploigisi/.MainActivity; sleep 6; shot 01-install
 for i in $(seq 1 60); do adb shell run-as gr.ploigisi ls no_backup 2>/dev/null | grep -q data.txt && break; sleep 3; done; echo "installed after $i"
 sleep 25; shot 02-map
-adb shell input tap 400 200; sleep 4; shot 03-search
+adb shell input tap 400 220; sleep 4; shot 03-search
 adb shell input text "leykos%spyrgos"; sleep 4; shot 04-results
-tap "Πίσω"; sleep 1
+tap "Λευκός Πύργος"; sleep 9; shot 04b-chosen; tap "Αποθήκευση"; tap "Καθαρισμός"; sleep 3; tap "Βενζινάδικα"; sleep 3; shot 04c-fuel; tap "Πίσω"; sleep 1
 adb shell "am start -a android.intent.action.VIEW -d 'geo:40.62640,22.94840?q=40.62640,22.94840(White%20Tower)' gr.ploigisi"; sleep 14; shot 05-route
 tap "Εικονική οδήγηση"; sleep 8; shot 06-drive; sleep 12; shot 07-drive; tap "Ημέρα ή νύχτα"; sleep 8; shot 08-drive; sleep 15; shot 09-drive
 tap "Τέλος"; sleep 5; shot 10-end

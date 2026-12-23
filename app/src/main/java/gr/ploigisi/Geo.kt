@@ -27,7 +27,7 @@ object Geo {
     }
     fun duration(s: Double): String {
         val m = max(1, (s / 60).roundToInt())
-        return if (m == 1) "1 λεπτό" else if (m < 60) "$m λεπτά" else "${m / 60} ώρ. ${m % 60} λ."
+        return if (m == 1) "1 λεπτό" else if (m < 60) "$m λεπτά" else "${m / 60} ${if (m / 60 == 1) "ώρα" else "ώρες"}" + when (m % 60) { 0 -> ""; 1 -> " 1 λεπτό"; else -> " ${m % 60} λεπτά" }
     }
 
     /** True when the sun is down at this place and moment. */

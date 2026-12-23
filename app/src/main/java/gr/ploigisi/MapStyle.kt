@@ -77,7 +77,7 @@ object MapStyle {
         val icon = """["match",["get","class"],"fuel","i-fuel","parking","i-park",["hospital","doctors","clinic"],"i-med","pharmacy","i-med",["restaurant","fast_food","cafe","bar","beer","ice_cream"],"i-food",["lodging","campsite"],"i-bed",["shop","grocery","clothing_store","bakery"],"i-shop",["bus","railway","ferry_terminal","airport"],"i-bus","i-dot"]"""
         fun poi(id: String, min: Double, f: String) { l += """{"id":"$id","type":"symbol","source":"om","source-layer":"poi","minzoom":$min,"filter":$f,
             "layout":{"icon-image":$icon,"text-field":$NAME,"text-font":["regular"],"text-size":11.5,"text-offset":[0,1.1],"text-anchor":"top","text-max-width":8,"text-optional":true,"symbol-sort-key":["get","rank"]},"paint":{"text-color":"${p.poi}","text-halo-color":"${p.halo}","text-halo-width":1.4}}""" }
-        poi("poi3", 17.0, """[">",["get","rank"],20]"""); poi("poi2", 15.5, """["all",["<=",["get","rank"],20],[">",["get","rank"],6]]"""); poi("poi1", 14.0, """["<=",["get","rank"],6]""")
+        poi("poi3", 17.0, """["any",[">",["get","rank"],20],["==",["get","subclass"],"bus_stop"]]"""); poi("poi2", 15.5, """["all",["<=",["get","rank"],20],[">",["get","rank"],6],["!=",["get","subclass"],"bus_stop"]]"""); poi("poi1", 14.0, """["all",["<=",["get","rank"],6],["!=",["get","subclass"],"bus_stop"]]""")
         text("peak", "mountain_peak", """["<=",["get","rank"],3]""", "11.5", p.soft, 10.0, "italic")
         text("sea", "water_name", null, """["interpolate",["linear"],["zoom"],4,12,12,15]""", p.seaText, 4.0, "italic", halo = p.sea)
         text("pl4", "place", cls("suburb", "quarter", "neighbourhood", "hamlet"), """["interpolate",["linear"],["zoom"],11,11,16,15]""", p.soft, 11.5, max = 16.5)

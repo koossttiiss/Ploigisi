@@ -194,7 +194,7 @@ object Nav : LocationListener {
         off = 0; seg = bi
         snapLat = r.lat[bi] + bt * (r.lat[bi + 1] - r.lat[bi]); snapLon = r.lon[bi] + bt * (r.lon[bi + 1] - r.lon[bi])
         along = r.cum[bi] + bt * (r.cum[bi + 1] - r.cum[bi])
-        if (l.speed > 2 && r.cum[bi + 1] - r.cum[bi] > 5) bearing = Geo.bearing(r.lat[bi], r.lon[bi], r.lat[bi + 1], r.lon[bi + 1])
+        if (r.cum[bi + 1] - r.cum[bi] > 3) bearing = Geo.bearing(r.lat[bi], r.lon[bi], r.lat[bi + 1], r.lon[bi + 1])
         measure()
         if (left < 25) { arrived = true; say(r.steps.last().pre.ifEmpty { "Έφτασες στον προορισμό σου" }); return }
         speak(r, l.speed.toDouble())

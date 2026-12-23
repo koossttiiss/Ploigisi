@@ -225,7 +225,8 @@ class MainActivity : Activity() {
         }
         root.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) main.post { place(0) } }
         for (v in listOf<View>(sheet, bar)) v.addOnLayoutChangeListener { _, _, t, _, bt, _, ot, _, ob -> if (bt - t != ob - ot) main.post { lift() } }
-        place(0); applySkin(); showTolls()
+        mapView.defaultFocusHighlightEnabled = false; root.defaultFocusHighlightEnabled = false
+        place(0); applySkin(); showTolls(); ViewCompat.requestApplyInsets(root)
     }
 
     private fun place(ime: Int) {
@@ -267,17 +268,22 @@ class MainActivity : Activity() {
             s.addImage("arrow", Bitmaps.arrow(d)); s.addImage("dot", Bitmaps.dot(d)); s.addImage("pin", Bitmaps.pin(d)); s.addImage("shield", Bitmaps.shield(d))
             for ((k, v) in Bitmaps.pois(d)) s.addImage(k, v)
             style = s; drawnSeg = -1
-            drawPin(); drawRoute(); drawMe()
+            calm(); drawPin(); drawRoute(); drawMe()
         }
     }
     private fun src(n: String) = style?.getSourceAs<GeoJsonSource>(n)
     private val empty = """{"type":"FeatureCollection","features":[]}"""
     private fun pt(lat: Double, lon: Double, props: String = "") = """{"type":"Feature","properties":{$props},"geometry":{"type":"Point","coordinates":[$lon,$lat]}}"""
+    /** While driving, only fuel and the bigger places stay on the map. */
+    private fun calm() {
+        val v = if (Nav.active) "none" else "visible"
+        for (id in listOf("poi2", "poi3", "hn", "peak")) style?.getLayer(id)?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(v))
+    }
     private fun drawPin() { val p = if (Nav.active) Nav.dest else place; src("pin")?.setGeoJson(if (p == null) empty else pt(p.lat, p.lon)) }
     private fun drawRoute() {
         val r = if (Nav.active) Nav.route else plan
         if (r == null) { src("route")?.setGeoJson(empty); drawnSeg = -1; return }
-        if (Nav.active) { drawnSeg = Nav.seg; drawnVersion = Nav.routeVersion; src("route")?.setGeoJson(r.geojson(Nav.seg + 1, Nav.snapLat, Nav.snapLon)) } else src("route")?.setGeoJson(r.geojson())
+        if (Nav.active) { drawnSeg = Nav.seg; drawnVersion = Nav.routeVersion; src("route")?.setGeoJson(r.geojson(Nav.seg + 1, sLat, sLon)) } else src("route")?.setGeoJson(r.geojson())
     }
     private fun drawMe() { if (Nav.loc == null) return; src("me")?.setGeoJson(pt(sLat, sLon, "\"i\":\"${if (Nav.active) "arrow" else "dot"}\",\"b\":${if (Nav.active) sBear else 0}")) }
 
@@ -291,6 +297,7 @@ class MainActivity : Activity() {
             if (tLat != lastLat || tLon != lastLon || wasActive != Nav.active) { lastLat = tLat; lastLon = tLon; glideTo(tLat, tLon, Nav.bearing) }
             if (firstFix) { firstFix = false; if (place == null && !Nav.active) toMe(); if (place != null && plan == null) makePlan() }
         }
+        if (wasActive != Nav.active) calm()
         wasActive = Nav.active
         if (Nav.active) showDrive()
         val on = Nav.active
@@ -313,7 +320,7 @@ class MainActivity : Activity() {
             nInfo.text = "${if (Nav.left < 30) "0 μ." else Geo.meters(Nav.left)} Άφιξη ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + (Nav.leftTime * 1000).toLong()))}"
         }
         speedNum.text = "${((Nav.loc?.speed ?: 0f) * 3.6f).roundToInt()}"
-        if (drawnSeg != Nav.seg || drawnVersion != Nav.routeVersion) drawRoute()
+        drawRoute()
     }
 
     private var noteText: String? = null
