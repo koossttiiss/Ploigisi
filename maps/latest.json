@@ -1,0 +1,27 @@
+{
+ "format": 1,
+ "id": "2026-12-23-1",
+ "files": [
+  {
+   "name": "greece.pmtiles",
+   "asset": "2026-12-23-1-greece.pmtiles",
+   "bytes": 222005168,
+   "raw": 222005168,
+   "sha256": "cb4bb7e445c900943807cb023040c7cbd695db0e73d4acf716486abb3bdde631"
+  },
+  {
+   "name": "valhalla.bin",
+   "asset": "2026-12-23-1-valhalla.bin",
+   "bytes": 156492460,
+   "raw": 512204800,
+   "sha256": "4a705c61eb30a30c312ffcdefd5c620e799f1c69339c9df68cdd1ac96e7e1218"
+  },
+  {
+   "name": "search.bin",
+   "asset": "2026-12-23-1-search.bin",
+   "bytes": 21315108,
+   "raw": 99405824,
+   "sha256": "76480fa31f36db21f49b44593652c4b5a3d7d0b85a9892abf0416e1f961a1652"
+  }
+ ]
+}
