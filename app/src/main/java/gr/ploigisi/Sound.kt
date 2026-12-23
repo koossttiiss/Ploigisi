@@ -124,7 +124,7 @@ class Finder(private val src: Source) {
 
     fun find(heard: String, la: Double, lo: Double): Result {
         val all = Sound.words(heard); if (all.isEmpty()) return Result(emptyList(), false)
-        var k = 0; while (k < all.size - 1 && all[k] in lead) k++
+        var k = 0; while (k < all.size - 1 && (all[k] in lead || (k < 2 && Sound.alike(Sound.of(all[k]), "pikene") >= 72))) k++
         val short = all.drop(k)
         class C(val x: Item, var v: Double, val s: Double, val num: String?)
         val got = HashMap<Int, C>()
@@ -170,11 +170,13 @@ class Finder(private val src: Source) {
             if (out.size == 6) break
         }
         val a = out.firstOrNull(); val b = out.firstOrNull { it.item.name != a?.item?.name }
-        return Result(out, a != null && a.alike >= 84 && (b == null || a.value - b.value >= 5))
+        // Spelled exactly as said, or clearly ahead of the next name.
+        val exact = a != null && a.alike >= 99 && Sound.words(heard).filterNot { it in lead || isNum(it) }.joinToString(" ").startsWith(Sound.words(a.item.name).joinToString(" "))
+        return Result(out, a != null && (exact || a.alike >= 84 && (b == null || a.value - b.value >= 5)))
     }
 
     companion object {
-        val lead = ("ε λοιπον γεια παρακαλω τωρα θελω μπορεισ θα να με μασ μου πηγαινε πηγαινετε παω παμε πασ παρε φερε οδηγησε οδηγα πλοηγηση διαδρομη βρεσ ψαξε αναζητηση δειξε ξεκινα ξεκινησε και " +
+        val lead = ("ε ειμαι εμε μαι λοιπον γεια παρακαλω τωρα θελω μπορεισ θα να με μασ μου πηγαινε πηγαινετε παω παμε πασ παρε φερε οδηγησε οδηγα πλοηγηση διαδρομη βρεσ ψαξε αναζητηση δειξε ξεκινα ξεκινησε και " +
             "το τον την τη τησ του τι τα τουσ τισ ο η οι στο στον στην στη στα στουσ στισ σε προσ για μεχρι ωσ").split(' ').toSet()
     }
 }

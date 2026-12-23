@@ -606,7 +606,7 @@ class MainActivity : Activity() {
     /** Gives a place any name: home, work, village, grandma's. */
     private fun openName(p: Place, done: (() -> Unit)? = null) {
         openPage(2); val had = Nav.store.saved().firstOrNull { it.lat == p.lat && it.lon == p.lon }
-        pageHead(if (had == null) "Αποθήκευση" else "Αποθηκευμένο")
+        pageHead(if (had == null) "Πώς να το λέω;" else "Αλλαγή ονόματος")
         page.addView(plain(listOf(p.name, p.info).filter { it.isNotEmpty() }.joinToString("\n"), 16f, 400, pal.soft2), LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(24), dp(8), dp(24), dp(14)) })
         val e = EditText(this).apply { background = round(if (night) 0xFF1C242E.toInt() else -1, 18); hint = "Όνομα"; textSize = 19f; typeface = font(500); isSingleLine = true; setTextColor(pal.ink); setHintTextColor(pal.soft2); setPadding(dp(18), 0, dp(18), 0)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI; filters = arrayOf(InputFilter.LengthFilter(40)); setText(had?.tag ?: ""); setSelection(text.length) }
@@ -759,9 +759,21 @@ class MainActivity : Activity() {
     private fun probe(i: Intent?) {
         i?.getStringExtra("wav")?.let { t -> i.removeExtra("wav"); val b = java.io.File(filesDir, t).readBytes(); feed = FloatArray((b.size - 44) / 2) { ((b[45 + it * 2].toInt() shl 8) or (b[44 + it * 2].toInt() and 255)) / 32768f }; fake = false; speakNow() }
         if (i?.getBooleanExtra("getspeech", false) == true) { i.removeExtra("getspeech"); SpeechPack.check(true, true) }
+        if (i?.hasExtra("shove") == true) { val up = i.getIntExtra("shove", 0); i.removeExtra("shove"); shove(up * d) }
         i?.getIntExtra("battery", -1)?.let { v -> if (v >= 0) { i.removeExtra("battery"); Nav.store.saver = v; battery() } }
         i?.getStringExtra("say")?.let { t -> i.removeExtra("say"); fake = true; own = true; if (voiceCard.visibility != View.VISIBLE) speakNow(); heard(listOf(t), null) }
         if (i?.getBooleanExtra("oldmaps", false) == true) { i.removeExtra("oldmaps"); Data.pretendOld(this); Updates.check(true) }
+    }
+
+    /** Two fingers sliding together over the map. */
+    private fun shove(by: Float) {
+        val t0 = SystemClock.uptimeMillis(); val x = root.width / 2f; val y = root.height * .55f; val n = 24
+        val ps = Array(2) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        fun send(a: Int, k: Int, dy: Float) { val pc = Array(k) { MotionEvent.PointerCoords().apply { this.x = x + (if (it == 0) -90 else 90) * d; this.y = y + dy; pressure = 1f; size = 1f } }
+            val e = MotionEvent.obtain(t0, SystemClock.uptimeMillis(), a, k, ps, pc, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0); mapView.dispatchTouchEvent(e); e.recycle() }
+        send(MotionEvent.ACTION_DOWN, 1, 0f); main.postDelayed({ send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, 0f) }, 12)
+        for (k in 1..n) main.postDelayed({ send(MotionEvent.ACTION_MOVE, 2, -by * k / n) }, 12L + k * 16)
+        main.postDelayed({ send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, -by); send(MotionEvent.ACTION_UP, 1, -by) }, 12L + (n + 2) * 16)
     }
 
     private fun showStart() {
