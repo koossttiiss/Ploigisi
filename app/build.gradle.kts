@@ -6,6 +6,8 @@ plugins {
 android {
     namespace = "gr.ploigisi"
     compileSdk = 36
+    (findProperty("ndk") as String?)?.let { ndkVersion = it } // lets the build strip debug data from the libraries
+    packaging { jniLibs { useLegacyPackaging = true } }
     defaultConfig {
         applicationId = "gr.ploigisi"
         minSdk = 26
@@ -29,5 +31,6 @@ dependencies {
     implementation("io.github.rallista:valhalla-models:0.6.0")
     implementation("io.github.rallista:valhalla-models-config:0.6.0")
     implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
+    implementation("org.tukaani:xz:1.10")
     implementation("androidx.core:core-ktx:1.13.1")
 }

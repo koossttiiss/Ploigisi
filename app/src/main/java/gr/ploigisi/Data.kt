@@ -2,7 +2,7 @@ package gr.ploigisi
 
 import android.content.Context
 import java.io.File
-import java.util.zip.GZIPInputStream
+import org.tukaani.xz.XZInputStream
 
 /**
  * Routing tiles and the search database need real files, so they are unpacked from the APK once.
@@ -31,7 +31,7 @@ object Data {
             val buf = ByteArray(1 shl 20)
             for (n in files) {
                 file(c, n).delete()
-                GZIPInputStream(c.assets.open("${n.substringBefore('.')}.bin"), 1 shl 16).use { i -> file(c, n).outputStream().use { o ->
+                XZInputStream(java.io.BufferedInputStream(c.assets.open("${n.substringBefore('.')}.bin"), 1 shl 16)).use { i -> file(c, n).outputStream().use { o ->
                     while (true) {
                         val r = i.read(buf); if (r < 0) break
                         o.write(buf, 0, r); done += r

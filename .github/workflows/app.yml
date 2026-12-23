@@ -3,7 +3,7 @@ name: App
 on:
   workflow_dispatch:
   push:
-    paths: ['app/**', 'tools/emulator.sh', '.github/workflows/app.yml', '*.kts', 'gradle.properties']
+    paths: ['app/**', 'tools/emulator.sh', 'tools/slim_tiles.py', '.github/workflows/app.yml', '*.kts', 'gradle.properties']
 
 concurrency: { group: app, cancel-in-progress: true }
 
@@ -30,14 +30,16 @@ jobs:
           gh release download data -R $GITHUB_REPOSITORY -p '*.pmtiles' -p '*.tar' -p '*.db'
           for f in valhalla.tar search.db; do
             echo "$f $(stat -c %s $f) $(md5sum < $f | cut -c1-12)" >> data.txt
-            gzip -9 -c $f > ${f%.*}.bin && rm $f
+            xz -6e -T1 -c $f > ${f%.*}.bin && rm $f
           done
+          pip install --break-system-packages -q pmtiles mapbox-vector-tile deflate
+          python3 $GITHUB_WORKSPACE/tools/slim_tiles.py greece.pmtiles slim && mv slim greece.pmtiles
           cat data.txt; ls -la
       - name: Build
         run: |
-          gradle :app:assembleRelease --no-daemon -q
+          gradle :app:assembleRelease --no-daemon -q -Pndk=$(basename $ANDROID_NDK)
           mkdir -p out && mv app/build/outputs/apk/release/*.apk out/ploigisi-unsigned.apk
-          gradle :app:assembleDebug -Pabi=x86_64 --no-daemon -q
+          gradle :app:assembleDebug -Pabi=x86_64 --no-daemon -q -Pndk=$(basename $ANDROID_NDK)
           mkdir -p test && mv app/build/outputs/apk/debug/*.apk test/test.apk
           ls -la out test
       - name: Hand over for signing
