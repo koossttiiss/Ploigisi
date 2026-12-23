@@ -1,0 +1,39 @@
+name: Speech
+
+# The speech engine that works without a network. Run once; phones fetch the result over Wi-Fi.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/speech.yml', 'tools/greek_joiner.py']
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  ID: 2026-12-24-1
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          N=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+          curl -fsSL --retry 6 --retry-all-errors https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$N.tar.bz2 | tar xj
+          pip install --break-system-packages -q onnx numpy
+          mkdir p && python3 tools/greek_joiner.py $N/joiner.int8.onnx $N/tokens.txt joiner.onnx
+          mv $N/encoder.int8.onnx encoder.onnx; mv $N/decoder.int8.onnx decoder.onnx; mv $N/tokens.txt tokens.txt
+          python3 - <<'P'
+          import json, os, hashlib, subprocess
+          fs = []
+          for n in ('encoder.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt'):
+              b = n.split('.')[0] + '.bin'; o = f'p/speech-{os.environ["ID"]}-{b}'
+              subprocess.run(f'xz -T0 -c -6 {n} > {o}', shell=True, check=True)
+              h = hashlib.sha256()
+              with open(o, 'rb') as f:
+                  for x in iter(lambda: f.read(1 << 20), b''): h.update(x)
+              fs.append({'name': b, 'file': n, 'asset': os.path.basename(o), 'bytes': os.path.getsize(o), 'raw': os.path.getsize(n), 'sha256': h.hexdigest()})
+          json.dump({'format': 1, 'id': os.environ['ID'], 'files': fs}, open('p/speech.json', 'w'), indent=1); print(open('p/speech.json').read())
+          P
+          gh release upload data p/*.bin --clobber -R $GITHUB_REPOSITORY && gh release upload data p/speech.json --clobber -R $GITHUB_REPOSITORY

@@ -1,5 +1,5 @@
 """Builds search.db (places, streets, POIs, addresses) from an OSM extract."""
-import sys, re, math, sqlite3, unicodedata
+import sys, os, re, math, sqlite3, unicodedata
 from collections import defaultdict
 import osmium
 
@@ -13,6 +13,17 @@ def norm(s):
 
 def latin(n):
     return ''.join(GL.get(c, c) for c in n.replace('ου', 'ou').replace('μπ', 'b').replace('ντ', 'nt'))
+
+SOUND = (('ου','u'),('αι','e'),('ει','i'),('οι','i'),('αυ','av'),('ευ','ev'),('τζ','ts'),('μπ','b'),('ντ','d'),('γκ','g'),('γγ','g'),('ck','k'),('sh','s'),('ch','x'),('th','θ'),('ph','f'),('ou','u'),('oo','u'),('ee','i'),('ea','i'))
+LETTER = dict(zip('αβγδεζηθικλμνξοπρστυφχψωabcdefghijklmnopqrstuvwxyz', ('a','v','k','t','e','s','i','θ','i','k','l','m','n','ks','o','p','r','s','t','i','f','x','ps','o') + tuple('apktefkxikklmnopkrstuvvxis')))
+def sound(name):
+    """How a name sounds, roughly. The app has the same function (Sound.kt); both must agree."""
+    out = []
+    for w in norm(name).split():
+        for a, b in SOUND: w = w.replace(a, b)
+        w = re.sub(r'(.)\1+', r'\1', ''.join(LETTER.get(c, c) for c in w))
+        out.append(w[:-1] if len(w) > 3 and w[-1] in 'sn' else w)
+    return ''.join(out)
 
 # (key, value) -> (label, extra words people type, base score)
 P = {
@@ -43,6 +54,7 @@ UNNAMED = {('amenity','fuel'),('amenity','charging_station'),('amenity','pharmac
 PLACE = {'city':('Πόλη',100,12),'town':('Πόλη',78,5),'suburb':('Περιοχή',62,2),'village':('Χωριό',56,3),'quarter':('Συνοικία',48,1.5),'neighbourhood':('Γειτονιά',44,1),'hamlet':('Οικισμός',42,1.5),'island':('Νησί',74,0),'islet':('Νησίδα',30,0),'locality':('Τοποθεσία',24,0)}
 
 places, streets, pois, addrs = [], defaultdict(list), [], []
+posts, lights = defaultdict(list), []
 
 def names(t):
     n = t.get('name:el') or t.get('name') or t.get('brand') or t.get('operator')
@@ -52,6 +64,8 @@ def names(t):
 def point(t, lat, lon):
     if 'place' in t and t['place'] in PLACE and ('name' in t or 'name:el' in t):
         n, a = names(t); places.append((n, a, t['place'], lat, lon, 1 if 'wikidata' in t else 0))
+    code = re.sub(r'\D', '', t.get('addr:postcode') or (t.get('postal_code') if t.get('boundary') == 'postal_code' else '') or '')
+    if len(code) == 5: posts[code].append((lat, lon))
     street, num = t.get('addr:street'), t.get('addr:housenumber')
     if street and num: addrs.append((street, num, lat, lon))
     for k in ORDER:
@@ -71,6 +85,7 @@ fp = osmium.FileProcessor(SRC).with_locations().with_areas()
 for o in fp:
     if not len(o.tags): continue
     if o.is_node():
+        if o.tags.get('highway') == 'traffic_signals': lights.append((round(o.location.lat, 6), round(o.location.lon, 6)))
         point(dict((x.k, x.v) for x in o.tags), o.location.lat, o.location.lon)
     elif o.is_way():
         t = o.tags
@@ -81,7 +96,7 @@ for o in fp:
                 streets[n].append((pts[len(pts)//2], a, len(pts)))
     elif o.is_area():
         t = dict((x.k, x.v) for x in o.tags)
-        if not (any(k in t for k in ORDER) or 'addr:housenumber' in t or t.get('place') in ('island','islet')): continue
+        if not (any(k in t for k in ORDER) or 'addr:housenumber' in t or 'addr:postcode' in t or t.get('boundary') == 'postal_code' or t.get('place') in ('island','islet')): continue
         r = next(iter(o.outer_rings()), None)
         if r is None: continue
         pts = [(n.lat, n.lon) for n in r]
@@ -134,11 +149,32 @@ for s, h, lat, lon in addrs:
     if key in seen: continue
     seen.add(key); add(f'{s} {h}', '', 'Διεύθυνση', '', 30, lat, lon, area(lat, lon))
 
+# Postal codes: the middle of the addresses that carry each one; GeoNames fills in codes OSM lacks.
+codes = {}
+for c, l in posts.items():
+    la = sorted(x[0] for x in l)[len(l)//2]; lo = sorted(x[1] for x in l)[len(l)//2]
+    codes[c] = (la, lo, len(l))
+print('postcodes from OSM', len(codes), 'with 3 or more addresses', sum(v[2] > 2 for v in codes.values()))
+if len(sys.argv) > 3 and os.path.exists(sys.argv[3]):
+    more = defaultdict(list)
+    for line in open(sys.argv[3], encoding='utf8'):
+        f = line.rstrip('\n').split('\t'); c = re.sub(r'\D', '', f[1])
+        if len(c) == 5 and f[9] and f[10]: more[c].append((float(f[9]), float(f[10])))
+    for c, l in more.items():
+        if codes.get(c, (0, 0, 0))[2] < 2: codes[c] = (sum(x[0] for x in l)/len(l), sum(x[1] for x in l)/len(l), 0)
+    print('postcodes with GeoNames', len(more), 'total', len(codes))
+print('56123', codes.get('56123'), 'lights', len(lights))
+
 db = sqlite3.connect(OUT)
 db.executescript('''PRAGMA page_size=4096;
-CREATE TABLE item(id INTEGER PRIMARY KEY,name TEXT,kind TEXT,area TEXT,lat REAL,lon REAL,score INTEGER,nn TEXT);
+CREATE TABLE item(id INTEGER PRIMARY KEY,name TEXT,kind TEXT,area TEXT,lat REAL,lon REAL,score INTEGER,nn TEXT,ph TEXT);
+CREATE TABLE post(code TEXT PRIMARY KEY,lat REAL,lon REAL,n INTEGER,area TEXT) WITHOUT ROWID;
+CREATE TABLE light(lat REAL,lon REAL);
 CREATE VIRTUAL TABLE fts USING fts4(content="",norm,prefix="2,3,4",tokenize=simple);''')
-db.executemany('INSERT INTO item VALUES(?,?,?,?,?,?,?,?)', ((i, *r[:7]) for i, r in enumerate(rows, 1)))
+db.executemany('INSERT INTO item VALUES(?,?,?,?,?,?,?,?,?)', ((i, *r[:7], None if r[1] == 'Διεύθυνση' else sound(r[0])) for i, r in enumerate(rows, 1)))
+db.executemany('INSERT INTO post VALUES(?,?,?,?,?)', ((c, round(v[0], 6), round(v[1], 6), v[2], area(v[0], v[1])) for c, v in sorted(codes.items())))
+db.executemany('INSERT INTO light VALUES(?,?)', sorted(lights))
+db.execute('CREATE INDEX light_at ON light(lat)'); db.execute('CREATE INDEX item_ph ON item(ph) WHERE ph IS NOT NULL')
 db.executemany('INSERT INTO fts(docid,norm) VALUES(?,?)', ((i, r[7]) for i, r in enumerate(rows, 1)))
 db.execute("INSERT INTO fts(fts) VALUES('optimize')")
 db.commit(); db.execute('VACUUM'); db.close()

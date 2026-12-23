@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: '17 1 2 * *'
   push:
-    paths: ['.github/workflows/maps.yml', 'tools/build_search.py', 'tools/slim_tiles.py']
+    paths: ['.github/workflows/maps.yml', 'tools/build_search.py', 'tools/slim_tiles.py', 'tools/lights.py']
 
 permissions:
   contents: write
@@ -40,8 +40,9 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
           curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
           java -Xmx11g -jar planetiler.jar --download --osm-path=greece.osm.pbf --output=full.pmtiles --languages=el,en --force
-          pip install --break-system-packages -q pmtiles mapbox-vector-tile deflate
-          mkdir out && python3 tools/slim_tiles.py full.pmtiles out/greece.pmtiles && ls -la out
+          pip install --break-system-packages -q pmtiles mapbox-vector-tile deflate osmium
+          python3 tools/lights.py greece.osm.pbf lights.json
+          mkdir out && python3 tools/slim_tiles.py full.pmtiles out/greece.pmtiles lights.json && ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: part-tiles, path: out, compression-level: 0, retention-days: 1 }
 
@@ -79,7 +80,8 @@ jobs:
         with: { name: pbf }
       - run: |
           pip install --break-system-packages -q osmium
-          python3 tools/build_search.py greece.osm.pbf search.db
+          curl -fsSL --retry 4 -o gr.zip https://download.geonames.org/export/zip/GR.zip && unzip -o gr.zip GR.txt && head -3 GR.txt || true
+          python3 tools/build_search.py greece.osm.pbf search.db GR.txt
           python3 -c "
           import sqlite3; c=sqlite3.connect('search.db'); n=c.execute('select count(*) from item').fetchone()[0]; print(n); assert n>200000
           assert c.execute('select 1 from fts where fts match ? limit 1',('θεσσαλονικη*',)).fetchone()"
