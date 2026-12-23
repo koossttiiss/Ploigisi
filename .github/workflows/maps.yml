@@ -80,8 +80,7 @@ jobs:
         with: { name: pbf }
       - run: |
           pip install --break-system-packages -q osmium
-          curl -fsSL --retry 4 -o gr.zip https://download.geonames.org/export/zip/GR.zip && unzip -o gr.zip GR.txt && head -3 GR.txt || true
-          python3 tools/build_search.py greece.osm.pbf search.db GR.txt
+          python3 tools/build_search.py greece.osm.pbf search.db
           python3 -c "
           import sqlite3; c=sqlite3.connect('search.db'); n=c.execute('select count(*) from item').fetchone()[0]; print(n); assert n>200000
           assert c.execute('select 1 from fts where fts match ? limit 1',('θεσσαλονικη*',)).fetchone()"

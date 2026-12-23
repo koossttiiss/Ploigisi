@@ -69,7 +69,7 @@ def slim(a):
         if m.features: o.layers.append(m)
     if z == 14 and (tx, ty) in LIGHTS:
         m = o.layers.add(); m.name = 'lights'; m.version = 2; m.extent = 4096
-        for x, y in LIGHTS[(tx, ty)]: g = m.features.add(); g.type = pb.tile.POINT; g.geometry.extend((9, x << 1, y << 1))
+        for x, y in LIGHTS[(tx, ty)]: g = m.features.add(); g.type = 1; g.geometry.extend((9, x << 1, y << 1))
     return k, bytes(gzip_compress(o.SerializeToString(), 12))
 
 if __name__ == '__main__':

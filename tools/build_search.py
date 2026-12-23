@@ -1,5 +1,5 @@
 """Builds search.db (places, streets, POIs, addresses) from an OSM extract."""
-import sys, os, re, math, sqlite3, unicodedata
+import sys, re, math, sqlite3, unicodedata
 from collections import defaultdict
 import osmium
 
@@ -149,21 +149,13 @@ for s, h, lat, lon in addrs:
     if key in seen: continue
     seen.add(key); add(f'{s} {h}', '', 'Διεύθυνση', '', 30, lat, lon, area(lat, lon))
 
-# Postal codes: the middle of the addresses that carry each one; GeoNames fills in codes OSM lacks.
+# Postal codes: the middle of the addresses that carry each one.
 codes = {}
 for c, l in posts.items():
     la = sorted(x[0] for x in l)[len(l)//2]; lo = sorted(x[1] for x in l)[len(l)//2]
     codes[c] = (la, lo, len(l))
 print('postcodes from OSM', len(codes), 'with 3 or more addresses', sum(v[2] > 2 for v in codes.values()))
-if len(sys.argv) > 3 and os.path.exists(sys.argv[3]):
-    more = defaultdict(list)
-    for line in open(sys.argv[3], encoding='utf8'):
-        f = line.rstrip('\n').split('\t'); c = re.sub(r'\D', '', f[1])
-        if len(c) == 5 and f[9] and f[10]: more[c].append((float(f[9]), float(f[10])))
-    for c, l in more.items():
-        if codes.get(c, (0, 0, 0))[2] < 2: codes[c] = (sum(x[0] for x in l)/len(l), sum(x[1] for x in l)/len(l), 0)
-    print('postcodes with GeoNames', len(more), 'total', len(codes))
-print('56123', codes.get('56123'), 'lights', len(lights))
+assert len(codes) > 800
 
 db = sqlite3.connect(OUT)
 db.executescript('''PRAGMA page_size=4096;
