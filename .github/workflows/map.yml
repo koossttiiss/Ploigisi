@@ -1,0 +1,30 @@
+name: Map tiles
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/map.yml']
+
+permissions:
+  contents: write
+
+concurrency: map.yml
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PBF: https://download.geofabrik.de/europe/greece-latest.osm.pbf
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          curl -fsSL -o greece.osm.pbf $PBF
+          curl -fsSL -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
+          java -Xmx11g -jar planetiler.jar --download --osm-path=greece.osm.pbf --output=greece.pmtiles --languages=el,en --force
+          ls -la greece.pmtiles
+          gh release upload data greece.pmtiles --clobber -R $GITHUB_REPOSITORY
+

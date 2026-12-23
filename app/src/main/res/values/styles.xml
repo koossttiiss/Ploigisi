@@ -1,0 +1,10 @@
+<resources>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/land</item>
+        <item name="android:colorAccent">#1d63e0</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="land">#f3f4f2</color>
+    <color name="icon_bg">#1d63e0</color>
+</resources>

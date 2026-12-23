@@ -1,0 +1,27 @@
+name: Search data
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/search.yml', 'tools/build_search.py']
+
+permissions:
+  contents: write
+
+concurrency: search.yml
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PBF: https://download.geofabrik.de/europe/greece-latest.osm.pbf
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL -o greece.osm.pbf $PBF
+          pip install --break-system-packages osmium
+          python3 tools/build_search.py greece.osm.pbf search.db
+          ls -la search.db
+          gh release upload data search.db --clobber -R $GITHUB_REPOSITORY

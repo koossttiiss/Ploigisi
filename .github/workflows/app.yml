@@ -1,0 +1,64 @@
+name: App
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['app/**', 'tools/emulator.sh', '.github/workflows/app.yml', '*.kts', 'gradle.properties']
+
+concurrency: { group: app, cancel-in-progress: true }
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - name: Compile
+        run: gradle :app:compileReleaseKotlin --no-daemon -q
+      - name: Get the maps
+        run: |
+          cd app/src/main/assets
+          gh release download data -R $GITHUB_REPOSITORY -p '*.pmtiles' -p '*.tar' -p '*.db'
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/data --jq '[.assets[]|select(.name!="greece.pmtiles")|.updated_at]|sort|join(" ")' > data.txt
+          cat data.txt; ls -la
+      - name: Build
+        run: |
+          gradle :app:assembleRelease --no-daemon -q
+          mkdir -p out && mv app/build/outputs/apk/release/*.apk out/ploigisi-unsigned.apk
+          gradle :app:assembleDebug -Pabi=x86_64 --no-daemon -q
+          mkdir -p test && mv app/build/outputs/apk/debug/*.apk test/test.apk
+          ls -la out test
+      - uses: actions/upload-artifact@v4
+        with: { name: unsigned, path: out, compression-level: 0, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: test-apk, path: test, compression-level: 0, retention-days: 1 }
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: test-apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 8000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 7 }

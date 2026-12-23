@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+*.pmtiles
+*.tar
+app/src/main/assets/*.db
+*.jks

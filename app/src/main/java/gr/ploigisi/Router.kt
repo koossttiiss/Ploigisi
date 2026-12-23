@@ -1,0 +1,58 @@
+package gr.ploigisi
+
+import android.content.Context
+import com.valhalla.valhalla.Valhalla
+import com.valhalla.valhalla.config.ValhallaConfigFactory
+import org.json.JSONArray
+import org.json.JSONObject
+
+class Step(val type: Int, val text: String, val alert: String, val pre: String, val post: String,
+           val begin: Int, val end: Int, val time: Double, val meters: Double, val street: String, val exit: Int)
+
+class Route(val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>, val time: Double, val tolls: Boolean) {
+    /** Distance from the start to each point, in metres. */
+    val cum = DoubleArray(lat.size).also { for (i in 1 until lat.size) it[i] = it[i - 1] + Geo.dist(lat[i - 1], lon[i - 1], lat[i], lon[i]) }
+    val length get() = cum.last()
+    val via: String get() = steps.filter { it.street.isNotEmpty() }.groupBy { it.street }.maxByOrNull { e -> e.value.sumOf { it.meters } }?.key ?: ""
+
+    fun geojson(from: Int = 0, flat: Double? = null, flon: Double? = null): String {
+        val b = StringBuilder("{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
+        if (flat != null) b.append("[$flon,$flat],")
+        for (i in minOf(from, lat.size - 2) until lat.size) { b.append('[').append(lon[i]).append(',').append(lat[i]).append(']'); if (i < lat.size - 1) b.append(',') }
+        return b.append("]}}").toString()
+    }
+}
+
+class Router(c: Context) {
+    private val engine = Valhalla(c, ValhallaConfigFactory.usingTileExtract(Data.file(c, "valhalla.tar").path))
+
+    @Synchronized fun route(aLat: Double, aLon: Double, heading: Double?, bLat: Double, bLon: Double, tolls: Boolean): Route {
+        val from = JSONObject().put("lat", aLat).put("lon", aLon).put("radius", 15)
+        if (heading != null) from.put("heading", heading.toInt()).put("heading_tolerance", 60)
+        val q = JSONObject()
+            .put("locations", JSONArray().put(from).put(JSONObject().put("lat", bLat).put("lon", bLon)))
+            .put("costing", "auto").put("language", "el-GR").put("units", "kilometers")
+            .put("costing_options", JSONObject().put("auto", JSONObject().put("use_tolls", if (tolls) 0.6 else 0.0)))
+        val leg0 = JSONObject(engine.routeRaw(q.toString())).getJSONObject("trip")
+        val leg = leg0.getJSONArray("legs").getJSONObject(0)
+        val (la, lo) = decode(leg.getString("shape"))
+        val ms = leg.getJSONArray("maneuvers")
+        val steps = List(ms.length()) {
+            val m = ms.getJSONObject(it); val s = m.optJSONArray("street_names")
+            Step(m.getInt("type"), m.optString("instruction").trimEnd('.'), m.optString("verbal_transition_alert_instruction"),
+                m.optString("verbal_pre_transition_instruction"), m.optString("verbal_post_transition_instruction"),
+                m.getInt("begin_shape_index"), m.getInt("end_shape_index"), m.getDouble("time"), m.getDouble("length") * 1000,
+                if (s != null && s.length() > 0) s.getString(0) else "", m.optInt("roundabout_exit_count"))
+        }
+        val sum = leg0.getJSONObject("summary")
+        return Route(la, lo, steps, sum.getDouble("time"), sum.optBoolean("has_toll"))
+    }
+
+    private fun decode(s: String): Pair<DoubleArray, DoubleArray> {
+        val a = ArrayList<Double>(); val o = ArrayList<Double>(); var i = 0; var la = 0; var lo = 0
+        fun next(): Int { var r = 0; var sh = 0; while (true) { val b = s[i++].code - 63; r = r or ((b and 31) shl sh); sh += 5; if (b < 32) break }; return if (r and 1 != 0) (r shr 1).inv() else r shr 1 }
+        while (i < s.length) { la += next(); lo += next(); a += la / 1e6; o += lo / 1e6 }
+        if (a.size == 1) { a += a[0]; o += o[0] }
+        return a.toDoubleArray() to o.toDoubleArray()
+    }
+}

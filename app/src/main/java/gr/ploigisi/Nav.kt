@@ -1,0 +1,263 @@
+package gr.ploigisi
+
+import android.annotation.SuppressLint
+import android.app.*
+import android.content.*
+import android.content.pm.ServiceInfo
+import android.location.*
+import android.media.*
+import android.os.*
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.math.*
+
+/** Follows the GPS and the route. Lives as long as the process, so guidance goes on with the screen off. */
+@SuppressLint("StaticFieldLeak", "MissingPermission")
+object Nav : LocationListener {
+    lateinit var ctx: Context
+    lateinit var store: Store
+    var router: Router? = null
+    val work = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    var loc: Location? = null; private set
+    var bearing = 0.0; private set
+    var fixAt = 0L; private set
+    var route: Route? = null; private set
+    var dest: Place? = null; private set
+    var active = false; private set
+    var arrived = false; private set
+    var step = 0; private set          // index of the next manoeuvre
+    var toStep = 0.0; private set      // metres to it
+    var left = 0.0; private set        // metres to the destination
+    var leftTime = 0.0; private set
+    var seg = 0; private set
+    var snapLat = 0.0; private set
+    var snapLon = 0.0; private set
+    var rerouting = false; private set
+    var onChange: (() -> Unit)? = null
+
+    private var along = 0.0
+    private var off = 0
+    private val said = HashSet<String>()
+    private var tts: TextToSpeech? = null
+    var voiceOk: Boolean? = null; private set
+    private var focus: AudioFocusRequest? = null
+    private var listening = false
+    private var sim: Runnable? = null
+    val simulating get() = sim != null
+
+    fun init(c: Context) {
+        if (this::ctx.isInitialized) return
+        ctx = c.applicationContext; store = Store(ctx)
+        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+        tts = TextToSpeech(ctx) { s ->
+            val t = tts
+            if (s != TextToSpeech.SUCCESS || t == null) voiceOk = false
+            else {
+                val r = t.setLanguage(Locale("el", "GR"))
+                voiceOk = r >= TextToSpeech.LANG_AVAILABLE
+                // Prefer a voice stored on the phone over one that needs a server.
+                try { t.voices?.filter { it.locale.language == "el" && !it.isNetworkConnectionRequired && "notInstalled" !in it.features }?.maxByOrNull { it.quality }?.let { t.voice = it } } catch (_: Exception) {}
+                t.setAudioAttributes(attrs)
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { if (tts?.isSpeaking != true) quiet() }
+                    @Deprecated("") override fun onError(id: String?) = quiet()
+                })
+            }
+            main.post { onChange?.invoke() }
+        }
+    }
+
+    private fun quiet() { focus?.let { ctx.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) } }
+
+    fun say(t: String, flush: Boolean = false) {
+        Log.i("Ploigisi", "SAY $t")
+        if (store.mute || t.isBlank()) return
+        focus?.let { ctx.getSystemService(AudioManager::class.java).requestAudioFocus(it) }
+        tts?.speak(t.replace("χλμ.", "χιλιόμετρα"), if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "n")
+    }
+    fun hush() { tts?.stop(); quiet() }
+
+    fun listen() {
+        if (listening) return
+        val lm = ctx.getSystemService(LocationManager::class.java)
+        try {
+            for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) if (p in lm.allProviders) {
+                if (loc == null) lm.getLastKnownLocation(p)?.let { loc = it }
+                lm.requestLocationUpdates(p, if (p == LocationManager.GPS_PROVIDER) 1000L else 5000L, 0f, this, Looper.getMainLooper())
+            }
+            listening = true
+        } catch (e: SecurityException) { Log.w("Ploigisi", "no location permission") }
+        onChange?.invoke()
+    }
+    fun unlisten() { if (!active) { ctx.getSystemService(LocationManager::class.java).removeUpdates(this); listening = false } }
+
+    override fun onLocationChanged(l: Location) {
+        if (sim != null) return
+        // The rough network position is only a fallback for when GPS is silent.
+        if (l.provider != LocationManager.GPS_PROVIDER && SystemClock.elapsedRealtime() - fixAt < 15000) return
+        take(l, l.provider == LocationManager.GPS_PROVIDER)
+    }
+    override fun onProviderEnabled(p: String) {}
+    override fun onProviderDisabled(p: String) {}
+    @Deprecated("") override fun onStatusChanged(p: String?, s: Int, b: Bundle?) {}
+
+    private fun take(l: Location, gps: Boolean) {
+        val prev = loc
+        loc = l
+        if (gps) fixAt = SystemClock.elapsedRealtime()
+        if (l.hasBearing() && l.speed > 1.2) bearing = l.bearing.toDouble()
+        else if (prev != null && !l.hasBearing()) { val d = Geo.dist(prev.latitude, prev.longitude, l.latitude, l.longitude); if (d > 6 && d < 200) bearing = Geo.bearing(prev.latitude, prev.longitude, l.latitude, l.longitude) }
+        if (active && gps) follow(l)
+        onChange?.invoke()
+    }
+
+    /** Looks for a route off the main thread. The callback gets a route, or a message to show. */
+    fun plan(to: Place, heading: Double?, cb: (Route?, String?) -> Unit) {
+        val l = loc ?: return cb(null, "Περιμένω σήμα GPS")
+        val r = router ?: return cb(null, "Οι χάρτες φορτώνουν")
+        val tolls = store.tolls
+        work.execute {
+            var res: Route? = null; var err: String? = null
+            try { res = try { r.route(l.latitude, l.longitude, heading, to.lat, to.lon, tolls) } catch (e: Exception) { if (heading == null) throw e; r.route(l.latitude, l.longitude, null, to.lat, to.lon, tolls) } }
+            catch (e: Exception) { Log.e("Ploigisi", "route", e); err = "Δεν βρέθηκε δρόμος μέχρι εκεί" }
+            main.post { cb(res, err) }
+        }
+    }
+
+    fun start(r: Route, to: Place, simulate: Boolean = false) {
+        route = r; dest = to; active = true; arrived = false; reset()
+        store.visited(to)
+        listen()
+        try { ctx.startForegroundService(Intent(ctx, NavService::class.java)) } catch (e: Exception) { Log.w("Ploigisi", "service", e) }
+        snapLat = r.lat[0]; snapLon = r.lon[0]
+        measure()
+        say(r.steps[0].pre.ifEmpty { r.steps[0].text }, true)
+        if (simulate) drive() else loc?.let { follow(it) }
+        onChange?.invoke()
+    }
+
+    private fun reset() { along = 0.0; off = 0; seg = 0; step = 1; said.clear() }
+
+    fun stop() {
+        sim?.let { main.removeCallbacks(it) }; sim = null
+        active = false; arrived = false; rerouting = false; route = null; hush()
+        ctx.stopService(Intent(ctx, NavService::class.java))
+        onChange?.invoke()
+    }
+
+    private fun measure() {
+        val r = route ?: return
+        step = r.steps.indexOfFirst { r.cum[it.begin] > along + 1 }.let { if (it < 1) r.steps.size - 1 else it }
+        val s = r.steps[step]; val at = r.cum[s.begin]
+        toStep = max(0.0, at - along); left = max(0.0, r.length - along)
+        val cur = r.steps[max(0, step - 1)]
+        val len = max(1.0, r.cum[cur.end] - r.cum[cur.begin])
+        leftTime = cur.time * min(1.0, toStep / len) + r.steps.drop(step).sumOf { it.time }
+    }
+
+    private fun follow(l: Location) {
+        val r = route ?: return
+        if (arrived) return
+        val k = cos(Math.toRadians(l.latitude))
+        var best = Double.MAX_VALUE; var bi = seg; var bt = 0.0
+        fun scan(a: Int, b: Int) {
+            for (i in a until b) {
+                val x = (l.longitude - r.lon[i]) * k; val y = l.latitude - r.lat[i]
+                val dx = (r.lon[i + 1] - r.lon[i]) * k; val dy = r.lat[i + 1] - r.lat[i]
+                val q = dx * dx + dy * dy
+                val t = if (q == 0.0) 0.0 else ((x * dx + y * dy) / q).coerceIn(0.0, 1.0)
+                var d = hypot(x - t * dx, y - t * dy) * 111195
+                // On a road that doubles back, trust the direction of travel.
+                if (l.hasBearing() && l.speed > 3 && q > 0 && abs(Geo.turn(l.bearing.toDouble(), Geo.bearing(r.lat[i], r.lon[i], r.lat[i + 1], r.lon[i + 1]))) > 100) d += 30
+                if (d < best) { best = d; bi = i; bt = t }
+            }
+        }
+        val n = r.lat.size - 1
+        var hi = seg; while (hi < n && r.cum[hi] < along + 600) hi++
+        var lo = seg; while (lo > 0 && r.cum[lo] > along - 80) lo--
+        scan(lo, max(hi, min(n, lo + 1)))
+        val limit = max(35.0, min(80.0, l.accuracy * 1.5))
+        if (best > limit) scan(0, n)
+        if (best > limit) {
+            snapLat = l.latitude; snapLon = l.longitude
+            if (++off >= 3 && !rerouting) again(l)
+            return
+        }
+        off = 0; seg = bi
+        snapLat = r.lat[bi] + bt * (r.lat[bi + 1] - r.lat[bi]); snapLon = r.lon[bi] + bt * (r.lon[bi + 1] - r.lon[bi])
+        along = r.cum[bi] + bt * (r.cum[bi + 1] - r.cum[bi])
+        if (l.speed > 2 && r.cum[bi + 1] - r.cum[bi] > 5) bearing = Geo.bearing(r.lat[bi], r.lon[bi], r.lat[bi + 1], r.lon[bi + 1])
+        measure()
+        if (left < 25) { arrived = true; say(r.steps.last().pre.ifEmpty { "Έφτασες στον προορισμό σου" }); return }
+        speak(r, l.speed.toDouble())
+    }
+
+    private fun speak(r: Route, v: Double) {
+        val s = r.steps[step]
+        fun once(k: String, t: () -> String) { if (said.add("$step$k")) say(t()) }
+        val near = max(45.0, v * 6); val mid = max(250.0, v * 22); val far = 2000.0
+        val gap = r.cum[s.begin] - r.cum[r.steps[step - 1].begin]
+        val alert = s.alert.ifEmpty { s.text }.replaceFirstChar { it.lowercase() }
+        when {
+            toStep < near -> { said.add("${step}m"); said.add("${step}f"); once("n") { s.pre.ifEmpty { s.text } } }
+            toStep < mid && gap > mid * .6 && toStep > near * 1.8 -> { said.add("${step}f"); once("m") { "Σε ${Geo.spoken(toStep)}, $alert" } }
+            toStep < far && toStep > 1200 && v > 19 -> once("f") { "Σε ${Geo.spoken(toStep)}, $alert" }
+            toStep > 2500 && gap - toStep > 60 && step > 1 -> once("p") { r.steps[step - 1].post }
+        }
+    }
+
+    private fun again(l: Location) {
+        val d = dest ?: return
+        rerouting = true; say("Υπολογίζω νέα διαδρομή")
+        plan(d, if (l.speed > 2) bearing else null) { r, _ ->
+            rerouting = false; off = 0
+            if (r != null && active) { route = r; reset(); measure(); loc?.let { follow(it) }; routeVersion++ }
+            onChange?.invoke()
+        }
+    }
+    var routeVersion = 0; private set
+
+    /** Demo drive along the route, for trying the app without moving. */
+    private fun drive() {
+        val r = route ?: return
+        var at = 0.0
+        val t = object : Runnable {
+            override fun run() {
+                val rr = route; if (!active || rr !== r || arrived) return
+                val v = if (toStep < 60) 7.0 else if (left > 5000) 25.0 else 13.0
+                at = min(r.length, at + v)
+                var i = r.cum.indexOfLast { it <= at }.coerceIn(0, r.lat.size - 2)
+                while (i < r.lat.size - 2 && r.cum[i + 1] == r.cum[i]) i++
+                val f = ((at - r.cum[i]) / max(.01, r.cum[i + 1] - r.cum[i])).coerceIn(0.0, 1.0)
+                take(Location(LocationManager.GPS_PROVIDER).apply {
+                    latitude = r.lat[i] + f * (r.lat[i + 1] - r.lat[i]); longitude = r.lon[i] + f * (r.lon[i + 1] - r.lon[i])
+                    speed = v.toFloat(); accuracy = 4f; time = System.currentTimeMillis()
+                    bearing = Geo.bearing(r.lat[i], r.lon[i], r.lat[i + 1], r.lon[i + 1]).toFloat()
+                }, true)
+                main.postDelayed(this, 1000)
+            }
+        }
+        sim = t; main.post(t)
+    }
+}
+
+class NavService : Service() {
+    override fun onBind(i: Intent?): IBinder? = null
+    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("nav", "Πλοήγηση", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val n = Notification.Builder(this, "nav").setSmallIcon(R.drawable.ic_note).setContentTitle("Πλοήγηση σε εξέλιξη")
+            .setContentText(Nav.dest?.name ?: "").setContentIntent(open).setOngoing(true).build()
+        try { if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(1, n) }
+        catch (e: Exception) { Log.w("Ploigisi", "foreground", e); stopSelf() }
+        return START_NOT_STICKY
+    }
+}
