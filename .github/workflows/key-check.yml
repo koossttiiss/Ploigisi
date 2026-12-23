@@ -1,0 +1,24 @@
+name: Key check
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/key-check.yml']
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE: ${{ secrets.KEYSTORE }}
+      KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+      EXPECTED: "CB:7E:37:7D:18:AB:A9:25:35:0F:B3:8B:C9:7A:5A:66:DC:41:E7:FA:69:EB:B8:A6:BA:D5:A8:93:8D:58:5D:D5" # public fingerprint, also readable from the APK
+    steps:
+      - run: |
+          [ -n "$KEYSTORE" ] && echo "RESULT KEYSTORE present" || echo "RESULT KEYSTORE missing"
+          [ -n "$KEYSTORE_PASS" ] && echo "RESULT KEYSTORE_PASS present" || echo "RESULT KEYSTORE_PASS missing"
+          printf %s "$KEYSTORE" | tr -d '[:space:]' | base64 -d > k.jks 2>/dev/null && echo "RESULT decode ok" || echo "RESULT decode failed"
+          GOT=$(keytool -list -v -keystore k.jks -storepass "$KEYSTORE_PASS" 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}')
+          rm -f k.jks
+          if [ "$GOT" = "$EXPECTED" ]; then echo "RESULT same signature"; else echo "RESULT signature not confirmed"; exit 1; fi
