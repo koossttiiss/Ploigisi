@@ -22,6 +22,10 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
+      - name: Get the speech library
+        run: |
+          mkdir -p app/libs && curl -fsSL --retry 6 --retry-all-errors -o app/libs/sherpa-onnx.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+          echo "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087  app/libs/sherpa-onnx.aar" | sha256sum -c
       - name: Compile and test
         run: gradle :app:testReleaseUnitTest --no-daemon -q
       - name: Get the maps
@@ -74,8 +78,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          ram-size: 4096M
-          disk-size: 8000M
+          ram-size: 6144M
+          disk-size: 12000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/emulator.sh
       - if: always()

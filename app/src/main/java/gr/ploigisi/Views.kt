@@ -29,6 +29,9 @@ object Paths {
     const val SUN = "M8 12 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M12 2.5 V4.5 M12 19.5 V21.5 M2.5 12 H4.5 M19.5 12 H21.5 M5.3 5.3 L6.7 6.7 M17.3 17.3 L18.7 18.7 M18.7 5.3 L17.3 6.7 M6.7 17.3 L5.3 18.7"
     const val SOUND = "M4 9.5 H8 L13 5 V19 L8 14.5 H4 Z M16.5 9 a4.5 4.5 0 0 1 0 6 M19 6.5 a8 8 0 0 1 0 11"
     const val MUTE = "M4 9.5 H8 L13 5 V19 L8 14.5 H4 Z M17 9.5 L22 14.5 M22 9.5 L17 14.5"
+    const val HOME = "M4 11 L12 4 L20 11 M6 9.5 V20 H18 V9.5 M10 20 V14 H14 V20"
+    const val WORK = "M4 8 H20 V19 H4 Z M9 8 V5 H15 V8 M4 13 H20"
+    const val GEAR = "M10.11 5.16 L10.38 2.54 L13.62 2.54 L13.89 5.16 L15.50 5.82 L17.54 4.16 L19.84 6.46 L18.18 8.50 L18.84 10.11 L21.46 10.38 L21.46 13.62 L18.84 13.89 L18.18 15.50 L19.84 17.54 L17.54 19.84 L15.50 18.18 L13.89 18.84 L13.62 21.46 L10.38 21.46 L10.11 18.84 L8.50 18.18 L6.46 19.84 L4.16 17.54 L5.82 15.50 L5.16 13.89 L2.54 13.62 L2.54 10.38 L5.16 10.11 L5.82 8.50 L4.16 6.46 L6.46 4.16 L8.50 5.82 Z M8.9 12 a3.1 3.1 0 1 0 6.2 0 a3.1 3.1 0 1 0 -6.2 0"
     const val ARROW = "M12 3 L19 20 L12 16.2 L5 20 Z"
     const val ROUTE = "M6 21 V9 a4 4 0 0 1 8 0 V15 a4 4 0 0 0 4 4 M15 3 M18 19 V4 M14.5 7.5 L18 4 L21.5 7.5"
     const val STAR = "M12 3.5 L14.6 9 L20.6 9.7 L16.2 13.8 L17.4 19.8 L12 16.8 L6.6 19.8 L7.8 13.8 L3.4 9.7 L9.4 9 Z"
@@ -86,6 +89,18 @@ object Bitmaps {
     fun pin(d: Float) = make((40 * d).toInt(), (50 * d).toInt()) { c, p ->
         c.scale(d, d); val s = PathParser.createPathFromPathData("M20 48 C15 32 4 27 4 17 a16 16 0 0 1 32 0 C36 27 25 32 20 48 Z")
         p.color = 0xFFD93A2B.toInt(); c.drawPath(s, p); p.color = Color.WHITE; p.style = Paint.Style.STROKE; p.strokeWidth = 2f; c.drawPath(s, p); p.style = Paint.Style.FILL; c.drawCircle(20f, 17f, 6f, p)
+    }
+    /** A small lying traffic light. */
+    fun light(d: Float, night: Boolean, k: Float = 1f) = make((29 * d * k).roundToInt(), (13 * d * k).roundToInt()) { c, p ->
+        c.scale(d * k, d * k); p.color = Color.parseColor(if (night) "#7c8a9b" else "#8b96a3"); c.drawRoundRect(.5f, .5f, 28.5f, 12.5f, 6f, 6f, p)
+        p.color = Color.parseColor(if (night) "#33404f" else "#ffffff"); c.drawRoundRect(1.5f, 1.5f, 27.5f, 11.5f, 5f, 5f, p)
+        for ((x, t) in listOf(7f to "#d9534a", 14.5f to "#e0a52e", 22f to "#3f9d5c")) { p.color = Color.parseColor(t); c.drawCircle(x, 6.5f, 2.4f, p) }
+    }
+    /** The front of a house: two windows on every floor, some of them lit at night. */
+    fun wall(d: Float, i: Int, night: Boolean) = make((12 * d).roundToInt(), (12 * d).roundToInt()) { c, p ->
+        c.scale(c.width / 24f, c.height / 24f); c.drawColor(Color.parseColor((if (night) MapStyle.WALLS_NIGHT else MapStyle.WALLS)[i]))
+        p.color = if (night) 0x2E000000 else 0x21786450; c.drawRect(0f, 21f, 24f, 23.5f, p)
+        for (x in listOf(4f, 15f)) { p.color = Color.parseColor(if (night) (if (i % 2 == 1 && x > 9) "#e9c983" else "#2b3448") else "#9fb2c2"); c.drawRect(x, 6f, x + 6, 16f, p); p.color = if (night) 0x14FFFFFF else 0xBFFFFFFF.toInt(); c.drawRect(x, 16f, x + 6, 17.4f, p) }
     }
     fun shield(d: Float) = make((20 * d).toInt(), (14 * d).toInt()) { c, p -> p.color = 0xFF2F6B4F.toInt(); c.drawRoundRect(0f, 0f, 20 * d, 14 * d, 3 * d, 3 * d, p) }
     private fun badge(d: Float, color: Long, path: String?) = make((20 * d).toInt(), (20 * d).toInt()) { c, p ->

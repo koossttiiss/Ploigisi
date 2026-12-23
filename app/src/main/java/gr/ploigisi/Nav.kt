@@ -209,7 +209,7 @@ object Nav : LocationListener {
         along = r.cum[bi] + bt * (r.cum[bi + 1] - r.cum[bi])
         if (r.cum[bi + 1] - r.cum[bi] > 3) bearing = Geo.bearing(r.lat[bi], r.lon[bi], r.lat[bi + 1], r.lon[bi + 1])
         measure()
-        if (left < 25) { arrived = true; if ("${r.steps.size - 1}n" !in said) say(r.steps.last().pre.ifEmpty { "Έφτασες στον προορισμό σου" }); after?.let { say("Για να συνεχίσεις προς ${it.name}, πάτα Συνέχεια") }; return }
+        if (left < 25) { arrived = true; if ("${r.steps.size - 1}n" !in said) say(r.steps.last().pre.ifEmpty { "Έφτασες στον προορισμό σου" }); after?.let { say("Για να συνεχίσεις προς ${it.title}, πάτα Συνέχεια") }; return }
         speak(r, l.speed.toDouble())
     }
 
@@ -273,7 +273,7 @@ class NavService : Service() {
         nm.createNotificationChannel(NotificationChannel("nav", "Πλοήγηση", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, "nav").setSmallIcon(R.drawable.ic_note).setContentTitle("Πλοήγηση σε εξέλιξη")
-            .setContentText(Nav.dest?.name ?: "").setContentIntent(open).setOngoing(true).build()
+            .setContentText(Nav.dest?.title ?: "").setContentIntent(open).setOngoing(true).build()
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(1, n) }
         catch (e: Exception) { Log.w("Ploigisi", "foreground", e); stopSelf() }
         return START_NOT_STICKY

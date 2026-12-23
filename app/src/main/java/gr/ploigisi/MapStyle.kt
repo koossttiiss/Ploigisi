@@ -22,7 +22,14 @@ object MapStyle {
     }
     private fun cls(vararg c: String) = """["in",["get","class"],["literal",[${c.joinToString(",") { "\"$it\"" }}]]]"""
 
+    // Every building gets one of five house colours, the same each time, from its height.
+    private const val HOUSE = """["%",["+",["floor",["*",["get","render_height"],3]],["length",["to-string",["get","render_height"]]]],5]"""
+    private fun five(v: List<String>) = """["match",$HOUSE,0,"${v[0]}",1,"${v[1]}",2,"${v[2]}",3,"${v[3]}","${v[4]}"]"""
+    val WALLS = listOf("#efe6d8", "#f4efe6", "#e8dccb", "#ece9e4", "#e6d9cd"); val WALLS_NIGHT = listOf("#4a5468", "#525a68", "#4d5263", "#5a5a62", "#465066")
+    private val roofs = listOf("#dcd5ca", "#e3ded6", "#d6cbbd", "#dad8d3", "#c9b3a3"); private val roofsNight = listOf("#5c677c", "#646c7a", "#5e6376", "#6b6a70", "#586378")
+
     fun json(p: Pal, tiles: String): String {
+        val night = p === NIGHT
         val l = ArrayList<String>()
         fun fill(id: String, src: String, filter: String?, color: String, extra: String = "", min: Int = 0) {
             l += """{"id":"$id","type":"fill","source":"om","source-layer":"$src","minzoom":$min,${filter?.let { "\"filter\":$it," } ?: ""}"paint":{"fill-color":"$color"$extra}}"""
@@ -62,9 +69,14 @@ object MapStyle {
         br("", "no"); br("b", "bridge")
         line("border", "boundary", """["all",["==",["get","admin_level"],2],["!=",["get","maritime"],1]]""", p.border, "1.4", 3.0, ""","line-dasharray":[4,2]""", "butt")
 
+        l += """{"id":"b3s","type":"fill","source":"om","source-layer":"building","minzoom":15,"layout":{"visibility":"none"},"paint":{"fill-color":"${if (night) "#0e1420" else "#8a93a0"}","fill-opacity":0.28,"fill-translate":[5,4]}}"""
         // The route sits above the roads and under the names.
         l += """{"id":"route0","type":"line","source":"route","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#0f4fc4","line-width":${w(6.0, 5.0, 12.0, 8.0, 16.0, 17.0, 18.0, 30.0)}}}"""
         l += """{"id":"route1","type":"line","source":"route","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#3b82f6","line-width":${w(6.0, 3.2, 12.0, 5.6, 16.0, 13.0, 18.0, 24.0)}}}"""
+
+        val solid = """"source":"om","source-layer":"building","minzoom":15,"filter":["all",["has","render_height"],["!",["has","hide_3d"]]],"layout":{"visibility":"none"}"""
+        l += """{"id":"b3w","type":"fill-extrusion",$solid,"paint":{"fill-extrusion-pattern":${five(List(5) { "wall$it" })},"fill-extrusion-height":["get","render_height"],"fill-extrusion-base":["coalesce",["get","render_min_height"],0]}}"""
+        l += """{"id":"b3r","type":"fill-extrusion",$solid,"paint":{"fill-extrusion-color":${five(if (night) roofsNight else roofs)},"fill-extrusion-height":["+",["get","render_height"],0.9],"fill-extrusion-base":["get","render_height"]}}"""
 
         fun text(id: String, src: String, filter: String?, size: String, color: String, min: Double, font: String = "regular", layout: String = "", field: String = NAME, max: Double = 24.0, halo: String = p.halo) {
             l += """{"id":"$id","type":"symbol","source":"om","source-layer":"$src","minzoom":$min,"maxzoom":$max,${filter?.let { "\"filter\":$it," } ?: ""}"layout":{"text-field":$field,"text-font":["$font"],"text-size":$size$layout},"paint":{"text-color":"$color","text-halo-color":"$halo","text-halo-width":1.6}}"""
@@ -84,10 +96,11 @@ object MapStyle {
         text("pl3", "place", cls("village"), """["interpolate",["linear"],["zoom"],9,11,14,16]""", p.label, 9.5, max = 16.0)
         text("pl2", "place", cls("town", "island"), """["interpolate",["linear"],["zoom"],7,11.5,13,19]""", p.label, 7.0, "bold", max = 15.0)
         text("pl1", "place", cls("city"), """["interpolate",["linear"],["zoom"],4,12,12,24]""", p.label, 4.0, "bold", max = 14.0)
+        l += """{"id":"lights","type":"symbol","source":"om","source-layer":"lights","minzoom":15,"layout":{"icon-image":"light","icon-allow-overlap":true,"icon-ignore-placement":true,"icon-size":["interpolate",["linear"],["zoom"],15,0.7,16.5,1,18.5,1.35]}}"""
         l += """{"id":"pin","type":"symbol","source":"pin","layout":{"icon-image":"pin","icon-anchor":"bottom","icon-allow-overlap":true,"icon-ignore-placement":true}}"""
         l += """{"id":"me","type":"symbol","source":"me","layout":{"icon-image":["get","i"],"icon-rotate":["get","b"],"icon-rotation-alignment":"map","icon-pitch-alignment":"map","icon-allow-overlap":true,"icon-ignore-placement":true}}"""
         val none = """{"type":"FeatureCollection","features":[]}"""
-        return """{"version":8,"glyphs":"asset://glyphs/{fontstack}/{range}.pbf","sources":{"om":{"type":"vector","url":"$tiles"},
+        return """{"version":8,"light":{"anchor":"viewport","intensity":${if (night) 0.25 else 0.22},"position":[1.2,210,35]},"glyphs":"asset://glyphs/{fontstack}/{range}.pbf","sources":{"om":{"type":"vector","url":"$tiles"},
             "route":{"type":"geojson","data":$none},"pin":{"type":"geojson","data":$none},"me":{"type":"geojson","data":$none}},"layers":[${l.joinToString(",")}]}"""
     }
 }

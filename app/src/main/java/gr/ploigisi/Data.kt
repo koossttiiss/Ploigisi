@@ -8,12 +8,12 @@ import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
 
-/** One edition of the maps, as described by maps.json. */
+/** One edition of the maps, or of the speech engine, as described by its json file. */
 class Maps(val json: JSONObject) {
-    class Part(val name: String, val asset: String, val bytes: Long, val raw: Long, val sha256: String)
+    class Part(val name: String, val asset: String, val bytes: Long, val raw: Long, val sha256: String, val file: String)
     val id: String = json.getString("id")
     val format = json.getInt("format")
-    val parts = json.getJSONArray("files").let { a -> List(a.length()) { val f = a.getJSONObject(it); Part(f.getString("name"), f.getString("asset"), f.getLong("bytes"), f.getLong("raw"), f.getString("sha256")) } }
+    val parts = json.getJSONArray("files").let { a -> List(a.length()) { val f = a.getJSONObject(it); Part(f.getString("name"), f.getString("asset"), f.getLong("bytes"), f.getLong("raw"), f.getString("sha256"), f.optString("file", when (f.getString("name")) { "valhalla.bin" -> "valhalla.tar"; "search.bin" -> "search.db"; else -> f.getString("name") })) } }
     val bytes get() = parts.sumOf { it.bytes }
     fun newerThan(o: String?) = o == null || compareValuesBy(key(id), key(o), { it.first }, { it.second }) > 0
     companion object {
@@ -31,7 +31,6 @@ class Maps(val json: JSONObject) {
 object Data {
     private fun home(c: Context) = c.noBackupFilesDir
     private fun dir(c: Context, id: String) = File(home(c), "maps-$id")
-    private fun raw(part: String) = if (part == "valhalla.bin") "valhalla.tar" else if (part == "search.bin") "search.db" else part
 
     fun bundled(c: Context) = Maps(JSONObject(c.assets.open("maps.json").bufferedReader().use { it.readText() }))
 
@@ -70,28 +69,31 @@ object Data {
     fun apply(c: Context, m: Maps, from: File, progress: (Int) -> Unit) = unpack(c, m, m.parts, progress) { File(from, it.name).inputStream() }
 
     private fun unpack(c: Context, m: Maps, parts: List<Maps.Part>, progress: (Int) -> Unit, open: (Maps.Part) -> InputStream) {
-        val d = dir(c, m.id); d.deleteRecursively(); check(d.mkdirs())
-        try {
-            val total = parts.sumOf { it.raw }; var done = 0L; var last = -1
-            val buf = ByteArray(1 shl 20)
-            for (p in parts) {
-                val sum = MessageDigest.getInstance("SHA-256")
-                val src = DigestInputStream(open(p).buffered(1 shl 16), sum); var size = 0L
-                src.use { s ->
-                    val i: InputStream = if (p.name.endsWith(".bin")) XZInputStream(s) else s
-                    File(d, raw(p.name)).outputStream().use { o ->
-                        while (true) {
-                            val r = i.read(buf); if (r < 0) break
-                            o.write(buf, 0, r); size += r; done += r
-                            val q = (done * 100 / total).toInt(); if (q != last) { last = q; progress(q) }
-                        }
-                        o.fd.sync()
+        val d = dir(c, m.id)
+        try { write(d, parts, progress, open); point(c, m.id) } catch (e: Exception) { d.deleteRecursively(); throw e }
+    }
+
+    /** Checks and unpacks every part into an empty folder. */
+    fun write(d: File, parts: List<Maps.Part>, progress: (Int) -> Unit, open: (Maps.Part) -> InputStream) {
+        d.deleteRecursively(); check(d.mkdirs())
+        val total = parts.sumOf { it.raw }; var done = 0L; var last = -1
+        val buf = ByteArray(1 shl 20)
+        for (p in parts) {
+            val sum = MessageDigest.getInstance("SHA-256")
+            val src = DigestInputStream(open(p).buffered(1 shl 16), sum); var size = 0L
+            src.use { s ->
+                val i: InputStream = if (p.name.endsWith(".bin")) XZInputStream(s) else s
+                File(d, p.file).outputStream().use { o ->
+                    while (true) {
+                        val r = i.read(buf); if (r < 0) break
+                        o.write(buf, 0, r); size += r; done += r
+                        val q = (done * 100 / total).toInt(); if (q != last) { last = q; progress(q) }
                     }
-                    while (s.read(buf) >= 0) { /* the checksum covers the whole file */ }
+                    o.fd.sync()
                 }
-                check(size == p.raw && sum.digest().joinToString("") { "%02x".format(it) } == p.sha256) { "χαλασμένο αρχείο ${p.name}" }
+                while (s.read(buf) >= 0) { /* the checksum covers the whole file */ }
             }
-            point(c, m.id)
-        } catch (e: Exception) { d.deleteRecursively(); throw e }
+            check(size == p.raw && sum.digest().joinToString("") { "%02x".format(it) } == p.sha256) { "χαλασμένο αρχείο ${p.name}" }
+        }
     }
 }

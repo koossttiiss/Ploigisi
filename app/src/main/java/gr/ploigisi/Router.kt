@@ -6,11 +6,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class Step(val type: Int, val text: String, val alert: String, val pre: String, val post: String,
-           val begin: Int, val end: Int, val time: Double, val meters: Double, val street: String, val exit: Int)
+           val begin: Int, val end: Int, val time: Double, val meters: Double, val street: String, val exit: Int, val light: Boolean = false) {
+    fun lit() = Step(type, "Στο φανάρι, " + low(text), "στο φανάρι, " + low(alert.ifEmpty { text }), "Στο φανάρι, " + low(pre.ifEmpty { text }), post, begin, end, time, meters, street, exit, true)
+    private fun low(s: String) = s.replaceFirstChar { it.lowercase() }
+}
 
-class Route(val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>, val time: Double, val tolls: Boolean) {
+class Route(val lat: DoubleArray, val lon: DoubleArray, all: List<Step>, val time: Double, val tolls: Boolean, lights: Lights? = null) {
     /** Distance from the start to each point, in metres. */
     val cum = DoubleArray(lat.size).also { for (i in 1 until lat.size) it[i] = it[i - 1] + Geo.dist(lat[i - 1], lon[i - 1], lat[i], lon[i]) }
+    /** Turns made at traffic lights say so. */
+    val steps: List<Step> = if (lights == null) all else all.mapIndexed { i, s -> if (i > 0 && s.type in 9..16 && lights.before(this, s.begin)) s.lit() else s }
     val length get() = cum.last()
     val via: String get() = steps.filter { it.street.isNotEmpty() }.groupBy { it.street }.maxByOrNull { e -> e.value.sumOf { it.meters } }?.key ?: ""
 
@@ -26,12 +31,17 @@ class Route(val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>, v
 object Greek {
     private val article = Regex("(?<![\\p{L}])([Σσ]τη|τη) (?=[ΑΕΗΙΟΥΩΆΈΉΊΌΎΏαεηιουωάέήίόύώΚκΠπΤτΞξΨψ]|[ΜμΝνΓγ][ΠπΤτΚκ])")
     private val number = Regex("/(ΕΟ|EO|Επαρ\\.?|E|Ε) ?\\d+[α-ωa-z]*(?=[/ .,]|$)")
-    fun fix(s: String) = s.replace(number, "").replace(article, "$1ν ")
+    private val one = listOf("για να παραμείνετε" to "για να παραμείνεις", "για να πάρετε" to "για να πάρεις", "για να βγείτε" to "για να βγεις", "Θα φτάσετε" to "Θα φτάσεις", "Θα φτάσατε" to "Θα φτάσεις", "Φτάσατε" to "Έφτασες", "προορισμός σας" to "προορισμός σου", "προορισμό σας" to "προορισμό σου",
+        "αριστερά σας" to "αριστερά σου", "δεξιά σας" to "δεξιά σου", "Κατευθυνθείτε" to "Κατευθύνσου", "Παραμείνετε" to "Μείνε", "Προχωρήστε" to "Προχώρησε", "Συνεχίστε" to "Συνέχισε", "Οδηγήστε" to "Οδήγησε", "Στρίψτε" to "Στρίψε", "Μείνετε" to "Μείνε", "Κάντε" to "Κάνε", "Βγείτε" to "Βγες", "Μπείτε" to "Μπες", "Πάρτε" to "Πάρε")
+        .flatMap { (a, b) -> listOf(a to b, a.replaceFirstChar { it.lowercase() } to b.replaceFirstChar { it.lowercase() }) }
+    /** The engine speaks politely, in the plural; the app talks to one person. */
+    private fun single(s: String) = one.fold(s) { t, (a, b) -> t.replace(a, b) }
+    fun fix(s: String) = single(s).replace(number, "").replace(article, "$1ν ")
         .replace("στον Πλατεία", "στην Πλατεία").replace("τον Πλατεία", "την Πλατεία")
         .replace(Regex("(Στη συνέχεια(?:, σε [^,]+,)?) (\\p{Lu})(?=\\p{Ll})")) { it.groupValues[1] + " " + it.groupValues[2].lowercase() }.trim()
 }
 
-class Router(c: Context) {
+class Router(c: Context, private val lights: Lights? = null) {
     private val engine: Valhalla
 
     init {
@@ -60,7 +70,7 @@ class Router(c: Context) {
                 if (s != null && s.length() > 0) s.getString(0) else "", m.optInt("roundabout_exit_count"))
         }
         val sum = leg0.getJSONObject("summary")
-        return Route(la, lo, steps, sum.getDouble("time"), sum.optBoolean("has_toll"))
+        return Route(la, lo, steps, sum.getDouble("time"), sum.optBoolean("has_toll"), lights)
     }
 
     private fun decode(s: String): Pair<DoubleArray, DoubleArray> {
