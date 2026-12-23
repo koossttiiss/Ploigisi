@@ -1,27 +1,27 @@
 {
  "format": 1,
- "id": "2026-12-23-1",
+ "id": "2026-12-23-3",
  "files": [
   {
    "name": "greece.pmtiles",
-   "asset": "2026-12-23-1-greece.pmtiles",
-   "bytes": 222005168,
-   "raw": 222005168,
-   "sha256": "cb4bb7e445c900943807cb023040c7cbd695db0e73d4acf716486abb3bdde631"
+   "asset": "2026-12-23-3-greece.pmtiles",
+   "bytes": 222434739,
+   "raw": 222434739,
+   "sha256": "81246680eb299b3573958fe5deacaa07395cf4fb7be70a61e11a58934267d16a"
   },
   {
    "name": "valhalla.bin",
-   "asset": "2026-12-23-1-valhalla.bin",
-   "bytes": 156492460,
+   "asset": "2026-12-23-3-valhalla.bin",
+   "bytes": 156583368,
    "raw": 512204800,
-   "sha256": "4a705c61eb30a30c312ffcdefd5c620e799f1c69339c9df68cdd1ac96e7e1218"
+   "sha256": "2d1d0ad488ab3c90bd86f2f358fe69e03586969c1fb05d5a4015a2a7cca75d23"
   },
   {
    "name": "search.bin",
-   "asset": "2026-12-23-1-search.bin",
-   "bytes": 21315108,
-   "raw": 99405824,
-   "sha256": "76480fa31f36db21f49b44593652c4b5a3d7d0b85a9892abf0416e1f961a1652"
+   "asset": "2026-12-23-3-search.bin",
+   "bytes": 24065468,
+   "raw": 109662208,
+   "sha256": "bfc3fa3aea43a4e3b27195af5dccea4186648497fce8ddac8a78f4e19a139737"
   }
  ]
 }
