@@ -22,8 +22,8 @@ jobs:
         with: { distribution: temurin, java-version: '25' }
       - run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
-          curl -fsSL -o greece.osm.pbf $PBF
-          curl -fsSL -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -o greece.osm.pbf $PBF
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
           java -Xmx11g -jar planetiler.jar --download --osm-path=greece.osm.pbf --output=greece.pmtiles --languages=el,en --force
           ls -la greece.pmtiles
           gh release upload data greece.pmtiles --clobber -R $GITHUB_REPOSITORY

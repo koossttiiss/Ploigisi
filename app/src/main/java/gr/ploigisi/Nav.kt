@@ -42,6 +42,7 @@ object Nav : LocationListener {
 
     private var along = 0.0
     private var off = 0
+    private var lastAgain = -60000L
     private val said = HashSet<String>()
     private var tts: TextToSpeech? = null
     var voiceOk: Boolean? = null; private set
@@ -215,7 +216,11 @@ object Nav : LocationListener {
 
     private fun again(l: Location) {
         val d = dest ?: return
-        rerouting = true; say("Υπολογίζω νέα διαδρομή")
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAgain < 5000) return
+        rerouting = true
+        if (now - lastAgain > 25000) say("Υπολογίζω νέα διαδρομή")
+        lastAgain = now
         plan(d, if (l.speed > 2) bearing else null) { r, _ ->
             rerouting = false; off = 0
             if (r != null && active) { route = r; reset(); measure(); loc?.let { follow(it) }; routeVersion++ }

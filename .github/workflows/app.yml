@@ -10,6 +10,9 @@ concurrency: { group: app, cancel-in-progress: true }
 env:
   GH_TOKEN: ${{ github.token }}
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,8 +40,10 @@ jobs:
           gradle :app:assembleDebug -Pabi=x86_64 --no-daemon -q
           mkdir -p test && mv app/build/outputs/apk/debug/*.apk test/test.apk
           ls -la out test
-      - uses: actions/upload-artifact@v4
-        with: { name: unsigned, path: out, compression-level: 0, retention-days: 3 }
+      - name: Hand over for signing
+        run: |
+          gh release view build -R $GITHUB_REPOSITORY || gh release create build -R $GITHUB_REPOSITORY --prerelease -t "Αρχεία δοκιμής" -n "Ενδιάμεσα αρχεία, όχι για εγκατάσταση."
+          gh release upload build out/ploigisi-unsigned.apk --clobber -R $GITHUB_REPOSITORY
       - uses: actions/upload-artifact@v4
         with: { name: test-apk, path: test, compression-level: 0, retention-days: 1 }
 
@@ -62,6 +67,5 @@ jobs:
           disk-size: 8000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/emulator.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: shots, path: shots, retention-days: 7 }
+      - if: always()
+        run: zip -qr shots.zip shots && gh release upload build shots.zip --clobber -R $GITHUB_REPOSITORY

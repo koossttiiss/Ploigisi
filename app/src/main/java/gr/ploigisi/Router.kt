@@ -22,6 +22,15 @@ class Route(val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>, v
     }
 }
 
+/** Small repairs to the engine's Greek: the final ν before vowels and κ, π, τ, ξ, ψ, and road numbers nobody says aloud. */
+object Greek {
+    private val article = Regex("(?<![\\p{L}])([Σσ]τη|τη) (?=[ΑΕΗΙΟΥΩΆΈΉΊΌΎΏαεηιουωάέήίόύώΚκΠπΤτΞξΨψ]|[ΜμΝνΓγ][ΠπΤτΚκ])")
+    private val number = Regex("/(ΕΟ|EO|Επαρ\\.?|E|Ε) ?\\d+[α-ωa-z]*(?=[/ .,]|$)")
+    fun fix(s: String) = s.replace(number, "").replace(article, "$1ν ")
+        .replace("στον Πλατεία", "στην Πλατεία").replace("τον Πλατεία", "την Πλατεία")
+        .replace(Regex("Στη συνέχεια (\\p{Lu})")) { "Στη συνέχεια " + it.groupValues[1].lowercase() }.trim()
+}
+
 class Router(c: Context) {
     private val engine: Valhalla
 
@@ -45,8 +54,8 @@ class Router(c: Context) {
         val ms = leg.getJSONArray("maneuvers")
         val steps = List(ms.length()) {
             val m = ms.getJSONObject(it); val s = m.optJSONArray("street_names")
-            Step(m.getInt("type"), m.optString("instruction").trimEnd('.'), m.optString("verbal_transition_alert_instruction"),
-                m.optString("verbal_pre_transition_instruction"), m.optString("verbal_post_transition_instruction"),
+            Step(m.getInt("type"), Greek.fix(m.optString("instruction").trimEnd('.')), Greek.fix(m.optString("verbal_transition_alert_instruction")),
+                Greek.fix(m.optString("verbal_pre_transition_instruction")), Greek.fix(m.optString("verbal_post_transition_instruction")),
                 m.getInt("begin_shape_index"), m.getInt("end_shape_index"), m.getDouble("time"), m.getDouble("length") * 1000,
                 if (s != null && s.length() > 0) s.getString(0) else "", m.optInt("roundabout_exit_count"))
         }

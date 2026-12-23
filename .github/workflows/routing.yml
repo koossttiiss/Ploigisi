@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          mkdir d && cd d && curl -fsSL -o greece.osm.pbf $PBF && chmod -R 777 .
+          mkdir d && cd d && curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -o greece.osm.pbf $PBF && chmod -R 777 .
           docker pull ghcr.io/valhalla/valhalla:3.9.2 && IMG=ghcr.io/valhalla/valhalla:3.9.2 || IMG=ghcr.io/valhalla/valhalla:latest
           docker run --rm --user root -v $PWD:/d -w /d $IMG bash -c '
             set -e
