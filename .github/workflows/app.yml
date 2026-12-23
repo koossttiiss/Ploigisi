@@ -3,7 +3,7 @@ name: App
 on:
   workflow_dispatch:
   push:
-    paths: ['app/**', 'tools/emulator.sh', 'tools/slim_tiles.py', '.github/workflows/app.yml', '*.kts', 'gradle.properties']
+    paths: ['app/**', 'tools/emulator.sh', '.github/workflows/app.yml', '*.kts', 'gradle.properties']
 
 concurrency: { group: app, cancel-in-progress: true }
 
@@ -22,30 +22,39 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
-      - name: Compile
-        run: gradle :app:compileReleaseKotlin --no-daemon -q
+      - name: Compile and test
+        run: gradle :app:testReleaseUnitTest --no-daemon -q
       - name: Get the maps
         run: |
           cd app/src/main/assets
-          gh release download data -R $GITHUB_REPOSITORY -p '*.pmtiles' -p '*.tar' -p '*.db'
-          for f in valhalla.tar search.db; do
-            echo "$f $(stat -c %s $f) $(md5sum < $f | cut -c1-12)" >> data.txt
-            xz -T1 --lzma2=preset=6e,dict=32MiB,lc=1,lp=3,pb=3 -c $f > ${f%.*}.bin && rm $f
+          gh release download data -R $GITHUB_REPOSITORY -p maps.json
+          python3 -c "
+          import json; [print(f['asset'], f['name'], f['sha256']) for f in json.load(open('maps.json'))['files']]" | while read a n h; do
+            gh release download data -R $GITHUB_REPOSITORY -p "$a" -O "$n" && echo "$h  $n" | sha256sum -c
           done
-          pip install --break-system-packages -q pmtiles mapbox-vector-tile deflate
-          python3 $GITHUB_WORKSPACE/tools/slim_tiles.py greece.pmtiles slim && mv slim greece.pmtiles
-          cat data.txt; ls -la
+          cat maps.json; ls -la
       - name: Build
         run: |
           gradle :app:assembleRelease --no-daemon -q -Pndk=$(basename $ANDROID_NDK)
-          mkdir -p out && mv app/build/outputs/apk/release/*.apk out/ploigisi-unsigned.apk
+          mkdir -p out && mv app/build/outputs/apk/release/*.apk out/unsigned.apk
           gradle :app:assembleDebug -Pabi=x86_64 --no-daemon -q -Pndk=$(basename $ANDROID_NDK)
           mkdir -p test && mv app/build/outputs/apk/debug/*.apk test/test.apk
           ls -la out test
-      - name: Hand over for signing
+      - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          gh release view build -R $GITHUB_REPOSITORY || gh release create build -R $GITHUB_REPOSITORY --prerelease -t "Αρχεία δοκιμής" -n "Ενδιάμεσα αρχεία, όχι για εγκατάσταση."
-          gh release upload build out/ploigisi-unsigned.apk --clobber -R $GITHUB_REPOSITORY
+          B=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          V=$(grep -m1 versionName app/build.gradle.kts | cut -d'"' -f2)
+          printf %s "$KEYSTORE" | tr -d '[:space:]' | base64 -d > $RUNNER_TEMP/k.jks
+          $B/zipalign -c -P 16 4 out/unsigned.apk && echo aligned
+          $B/apksigner sign --ks $RUNNER_TEMP/k.jks --ks-pass env:KEYSTORE_PASS --min-sdk-version 26 --v4-signing-enabled false --out out/My-Maps-v$V.apk out/unsigned.apk
+          rm -f $RUNNER_TEMP/k.jks out/unsigned.apk
+          # The same signature as version 1, or phones would refuse the update.
+          $B/apksigner verify --print-certs out/My-Maps-v$V.apk | grep cb7e377d18aba925350fb38bc97a5a66dc41e7fa69ebb8a6bad5a8938d585dd5
+          ls -la out
+          gh release upload build out/My-Maps-v$V.apk --clobber -R $GITHUB_REPOSITORY
       - uses: actions/upload-artifact@v4
         with: { name: test-apk, path: test, compression-level: 0, retention-days: 1 }
 

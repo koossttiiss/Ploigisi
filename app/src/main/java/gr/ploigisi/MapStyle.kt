@@ -22,7 +22,7 @@ object MapStyle {
     }
     private fun cls(vararg c: String) = """["in",["get","class"],["literal",[${c.joinToString(",") { "\"$it\"" }}]]]"""
 
-    fun json(p: Pal): String {
+    fun json(p: Pal, tiles: String): String {
         val l = ArrayList<String>()
         fun fill(id: String, src: String, filter: String?, color: String, extra: String = "", min: Int = 0) {
             l += """{"id":"$id","type":"fill","source":"om","source-layer":"$src","minzoom":$min,${filter?.let { "\"filter\":$it," } ?: ""}"paint":{"fill-color":"$color"$extra}}"""
@@ -87,7 +87,7 @@ object MapStyle {
         l += """{"id":"pin","type":"symbol","source":"pin","layout":{"icon-image":"pin","icon-anchor":"bottom","icon-allow-overlap":true,"icon-ignore-placement":true}}"""
         l += """{"id":"me","type":"symbol","source":"me","layout":{"icon-image":["get","i"],"icon-rotate":["get","b"],"icon-rotation-alignment":"map","icon-pitch-alignment":"map","icon-allow-overlap":true,"icon-ignore-placement":true}}"""
         val none = """{"type":"FeatureCollection","features":[]}"""
-        return """{"version":8,"glyphs":"asset://glyphs/{fontstack}/{range}.pbf","sources":{"om":{"type":"vector","url":"pmtiles://asset://greece.pmtiles"},
+        return """{"version":8,"glyphs":"asset://glyphs/{fontstack}/{range}.pbf","sources":{"om":{"type":"vector","url":"$tiles"},
             "route":{"type":"geojson","data":$none},"pin":{"type":"geojson","data":$none},"me":{"type":"geojson","data":$none}},"layers":[${l.joinToString(",")}]}"""
     }
 }

@@ -30,6 +30,12 @@ object Geo {
         return if (m == 1) "1 λεπτό" else if (m < 60) "$m λεπτά" else "${m / 60} ${if (m / 60 == 1) "ώρα" else "ώρες"}" + when (m % 60) { 0 -> ""; 1 -> " 1 λεπτό"; else -> " ${m % 60} λεπτά" }
     }
 
+    fun durationSpoken(s: Double): String {
+        val m = max(1, (s / 60).roundToInt()); val h = m / 60; val r = m % 60
+        val a = when (h) { 0 -> ""; 1 -> "μία ώρα"; else -> "$h ώρες" }; val b = when (r) { 0 -> ""; 1 -> "ένα λεπτό"; else -> "$r λεπτά" }
+        return listOf(a, b).filter { it.isNotEmpty() }.joinToString(" και ")
+    }
+
     /** True when the sun is down at this place and moment. */
     fun isNight(lat: Double, lon: Double, now: Long = System.currentTimeMillis()): Boolean {
         val d = now / 86400000.0 + 2440587.5 - 2451545.0

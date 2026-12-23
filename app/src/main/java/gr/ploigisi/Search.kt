@@ -24,6 +24,14 @@ class Search(c: Context) {
         return if (r.isEmpty() && plain.length > 1 && plain != n) match(plain, lat, lon) else r
     }
 
+    /** Spoken Greek bends names ("στους Νέους Επιβάτες"), so when nothing fits the endings are cut off. */
+    fun spoken(text: String, lat: Double, lon: Double): List<Place> {
+        val r = find(text, lat, lon); if (r.isNotEmpty()) return r
+        val cut = norm(text).split(' ').joinToString(" ") { if (it.length > 4) it.dropLast(2) else it }
+        return find(cut, lat, lon)
+    }
+    fun close() = db.close()
+
     private fun match(n: String, lat: Double, lon: Double): List<Place> {
         val match = n.split(' ').joinToString(" ") { "$it*" }
         return rows("""SELECT i.name,i.kind,i.area,i.lat,i.lon,

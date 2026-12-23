@@ -12,10 +12,11 @@ android {
         applicationId = "gr.ploigisi"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1"
+        versionCode = 2
+        versionName = "2"
         ndk { abiFilters += (findProperty("abi") as String? ?: "arm64-v8a") }
     }
+    buildFeatures { buildConfig = true }
     buildTypes {
         release { isMinifyEnabled = false } // signed outside the public repository
     }
@@ -33,4 +34,6 @@ dependencies {
     implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
     implementation("org.tukaani:xz:1.10")
     implementation("androidx.core:core-ktx:1.13.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
