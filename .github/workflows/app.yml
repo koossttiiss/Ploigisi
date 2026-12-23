@@ -30,7 +30,7 @@ jobs:
           gh release download data -R $GITHUB_REPOSITORY -p '*.pmtiles' -p '*.tar' -p '*.db'
           for f in valhalla.tar search.db; do
             echo "$f $(stat -c %s $f) $(md5sum < $f | cut -c1-12)" >> data.txt
-            xz -6e -T1 -c $f > ${f%.*}.bin && rm $f
+            xz -T1 --lzma2=preset=6e,dict=32MiB,lc=1,lp=3,pb=3 -c $f > ${f%.*}.bin && rm $f
           done
           pip install --break-system-packages -q pmtiles mapbox-vector-tile deflate
           python3 $GITHUB_WORKSPACE/tools/slim_tiles.py greece.pmtiles slim && mv slim greece.pmtiles

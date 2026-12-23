@@ -4,7 +4,7 @@ from multiprocessing import Pool
 from deflate import gzip_compress
 from pmtiles.reader import Reader, MmapSource, all_tiles
 from pmtiles.writer import Writer
-from pmtiles.tile import zxy_to_tileid
+from pmtiles.tile import zxy_to_tileid, tileid_to_zxy
 from mapbox_vector_tile.Mapbox import vector_tile_pb2 as pb
 
 N = {'name', 'name:el'}
@@ -15,18 +15,29 @@ KEEP = {  # layer -> attributes the style reads
 }
 PLACES = {'city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'hamlet', 'island'}
 
+COVER = {'wood', 'grass', 'wetland', 'sand'}
+GREEN = {'park', 'garden', 'village_green', 'golf_course', 'recreation_ground'}
+USE = {'residential', 'commercial', 'retail', 'industrial', 'suburb', 'neighbourhood', 'pitch', 'stadium', 'cemetery', 'playground', 'hospital', 'school', 'university', 'college'}
+ROADS = {'minor', 'service', 'secondary', 'tertiary', 'primary', 'trunk', 'motorway', 'path', 'track', 'rail', 'transit', 'ferry'}
+
 def slim(a):
-    k, d = a
+    k, d = a; z = tileid_to_zxy(k)[0]
     t = pb.tile(); t.ParseFromString(gzip.decompress(d)); o = pb.tile()
     for l in t.layers:
         keep = KEEP.get(l.name)
-        if keep is None: continue
+        if keep is None or (z < 14 and l.name in ('building', 'poi')) or (z < 10 and l.name == 'mountain_peak'): continue
         keys, vals = list(l.keys), list(l.values); m = pb.tile.layer(); m.name = l.name; m.version = l.version; m.extent = l.extent
         ki, vi = {}, {}
         for f in l.features:
             a = {keys[f.tags[i]]: vals[f.tags[i + 1]] for i in range(0, len(f.tags), 2)}
             c = a['class'].string_value if 'class' in a else ''
             if l.name == 'boundary' and (a['admin_level'].int_value or a['admin_level'].uint_value or a['admin_level'].sint_value or a['admin_level'].double_value) != 2: continue
+            if l.name == 'landcover' and c not in COVER and a['subclass'].string_value not in GREEN: continue
+            if l.name == 'landuse' and c not in USE: continue
+            if l.name == 'transportation' and (c not in ROADS or (z < 13 and c in ('path', 'track', 'service'))): continue
+            if l.name == 'transportation_name' and (c in ('path', 'track', 'rail', 'transit', 'ferry') or (z < 11 and 'ref' not in a)): continue
+            if l.name == 'place' and ((z < 11 and c in ('suburb', 'quarter', 'neighbourhood', 'hamlet')) or (z < 9 and c == 'village')): continue
+            if l.name == 'waterway' and 'intermittent' in a and (a['intermittent'].int_value or a['intermittent'].uint_value or a['intermittent'].sint_value) == 1: continue
             if l.name == 'place' and c not in PLACES: continue
             if l.name == 'mountain_peak' and 'rank' in a and max(a['rank'].int_value, a['rank'].uint_value, a['rank'].sint_value) > 3: continue
             if 'name:el' in a and 'name' in a and a['name:el'].string_value == a['name'].string_value: del a['name:el']
