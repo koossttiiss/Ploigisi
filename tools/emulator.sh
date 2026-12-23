@@ -17,13 +17,15 @@ P
 }
 fix() { adb emu geo fix $1 $2 10 9 ${3:-0} >/dev/null; }
 adb install -g test.apk || exit 1
-adb shell settings put secure location_mode 3
+adb shell settings put secure location_mode 3; adb shell settings put global hide_error_dialogs 1
+# what version 1 leaves behind must be cleaned up
+adb shell run-as gr.ploigisi mkdir -p no_backup; adb shell run-as gr.ploigisi touch no_backup/valhalla.tar no_backup/search.db no_backup/data.txt
 adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; sleep 3
 adb shell ping -c1 -W2 8.8.8.8 | tail -2
 adb logcat -c; (adb logcat -v time > shots/log.txt) &
 ( for i in $(seq 1 9999); do [ -f stopfix ] && break; fix 22.9510 40.6338; sleep 2; done ) & 
 adb shell am start -W -n gr.ploigisi/.MainActivity; sleep 6; shot 01-install
-for i in $(seq 1 60); do adb shell run-as gr.ploigisi ls no_backup 2>/dev/null | grep -q current.txt && break; sleep 3; done; echo "installed after $i"
+for i in $(seq 1 60); do adb shell run-as gr.ploigisi ls no_backup 2>/dev/null | grep -q current.txt && break; sleep 3; done; echo "installed after $i"; adb shell run-as gr.ploigisi ls no_backup | sed "s/^/maps-ls /"
 sleep 25; shot 02-map
 adb shell input tap 400 220; sleep 4; shot 03-search
 adb shell input text "leykos%spyrgos"; sleep 4; shot 04-results

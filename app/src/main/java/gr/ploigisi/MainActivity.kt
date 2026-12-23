@@ -476,7 +476,7 @@ class MainActivity : Activity() {
             updCard.addView(row().apply {
                 addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER; background = round(pal.chip, 24); setImageDrawable(Icon(Paths.MAP, 0xFF1D63E0.toInt(), dp(26))) }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 addView(plain("Υπάρχει νέος χάρτης", 23f, 700, pal.ink), LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(14) }) })
-            updCard.addView(plain("Ελλάδα, ${Maps.label(m?.id)}. Περίπου ${(m?.bytes ?: 0) / 10_000_000 * 10} MB, κατεβαίνει μόνο με Wi‑Fi.", 16f, 400, pal.soft2), gap(12))
+            updCard.addView(plain("Ελλάδα, ${Maps.label(m?.id)}. Περίπου ${((m?.bytes ?: 0) + 5_000_000) / 10_000_000 * 10} MB, κατεβαίνει μόνο με Wi‑Fi.", 16f, 400, pal.soft2), gap(12))
             updCard.addView(row().apply { addView(act("Ενημέρωση", true) { Updates.start() }, LinearLayout.LayoutParams(0, dp(52), 1f)); addView(act("Αργότερα", false) { Updates.later() }, LinearLayout.LayoutParams(WRAP, dp(52)).apply { leftMargin = dp(10) }) }, gap(18))
         } else {
             val busy = st == Updates.State.INSTALLING
@@ -525,9 +525,9 @@ class MainActivity : Activity() {
     }
     private fun card(t: String, h: String, ask: Boolean) {
         vTitle.text = t; vHint.text = h; vYes.visibility = if (ask) View.VISIBLE else View.GONE; vNo.text = if (ask) "Όχι" else "Ακύρωση"
-        voiceCard.visibility = View.VISIBLE; showUpdate(); main.post { lift() }
+        voiceCard.visibility = View.VISIBLE; if (sheet.visibility == View.VISIBLE) sheet.visibility = View.INVISIBLE; showUpdate(); main.post { lift() }
     }
-    private fun shutVoice() { if (!this::pill.isInitialized) return; turnNo++; voice.stop(); onYes = null; bySpeech = false; voiceCard.visibility = View.GONE; showUpdate(); main.post { lift() } }
+    private fun shutVoice() { if (!this::pill.isInitialized) return; turnNo++; voice.stop(); onYes = null; bySpeech = false; voiceCard.visibility = View.GONE; if (sheet.visibility == View.INVISIBLE) sheet.visibility = View.VISIBLE; showUpdate(); main.post { lift() } }
     private fun hear() {
         val n = ++turnNo; val asked = onYes != null
         if (fake) return
@@ -583,7 +583,7 @@ class MainActivity : Activity() {
     }
     private fun confirm(name: String, info: String, aloud: String, yes: () -> Unit) {
         onYes = yes; val n = ++turnNo
-        card(name, "$info. ${if (Nav.active) "Να πάμε;" else "Να ξεκινήσω;"}", true)
+        card(name, "${info.trimEnd('.')}. ${if (Nav.active) "Να πάμε;" else "Να ξεκινήσω;"}", true)
         Nav.say(aloud, true, false) { if (n == turnNo && onYes != null) hear() }
     }
     private fun goOn() {
@@ -632,7 +632,7 @@ class MainActivity : Activity() {
         place = p; plan = null; follow = false
         closeSearch(); drawPin(); drawRoute()
         sName.text = p.name; sInfo.text = p.info; sInfo.visibility = if (p.info.isEmpty()) View.GONE else View.VISIBLE
-        sheet.visibility = View.VISIBLE; showSaved(); makePlan(); refresh()
+        sheet.visibility = if (voiceCard.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE; showSaved(); makePlan(); refresh()
         map?.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(p.lat, p.lon)).zoom(15.0).tilt(0.0).bearing(0.0).padding(0.0, 0.0, 0.0, 0.0).build()), 500)
     }
     private fun clearPlace() { place = null; plan = null; planSeq++; sheet.visibility = View.GONE; drawPin(); drawRoute(); refresh() }

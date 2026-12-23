@@ -28,7 +28,7 @@ object Greek {
     private val number = Regex("/(ΕΟ|EO|Επαρ\\.?|E|Ε) ?\\d+[α-ωa-z]*(?=[/ .,]|$)")
     fun fix(s: String) = s.replace(number, "").replace(article, "$1ν ")
         .replace("στον Πλατεία", "στην Πλατεία").replace("τον Πλατεία", "την Πλατεία")
-        .replace(Regex("Στη συνέχεια (\\p{Lu})")) { "Στη συνέχεια " + it.groupValues[1].lowercase() }.trim()
+        .replace(Regex("(Στη συνέχεια(?:, σε [^,]+,)?) (\\p{Lu})(?=\\p{Ll})")) { it.groupValues[1] + " " + it.groupValues[2].lowercase() }.trim()
 }
 
 class Router(c: Context) {

@@ -209,7 +209,7 @@ object Nav : LocationListener {
         along = r.cum[bi] + bt * (r.cum[bi + 1] - r.cum[bi])
         if (r.cum[bi + 1] - r.cum[bi] > 3) bearing = Geo.bearing(r.lat[bi], r.lon[bi], r.lat[bi + 1], r.lon[bi + 1])
         measure()
-        if (left < 25) { arrived = true; say(r.steps.last().pre.ifEmpty { "Έφτασες στον προορισμό σου" }); after?.let { say("Για να συνεχίσεις προς ${it.name}, πάτα Συνέχεια") }; return }
+        if (left < 25) { arrived = true; if ("${r.steps.size - 1}n" !in said) say(r.steps.last().pre.ifEmpty { "Έφτασες στον προορισμό σου" }); after?.let { say("Για να συνεχίσεις προς ${it.name}, πάτα Συνέχεια") }; return }
         speak(r, l.speed.toDouble())
     }
 
