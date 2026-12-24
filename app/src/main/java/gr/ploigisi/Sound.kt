@@ -147,6 +147,10 @@ class Finder(private val src: Source) {
                 for ((ph, x) in src.named(s.keys.toList())) {
                     if (t.mode == 2 && x.kind !in towns) continue
                     val raw = s[ph]!!; var v = if (num != null && x.kind != "Δρόμος") raw - 12 else raw
+                    // A main road beats a lane of the same name; a street known by its surname alone comes just after one so called.
+                    if (x.kind == "Δρόμος") v += (x.score - 40) * .3 - if (ph != Sound.of(x.name)) 1.5 else 0.0
+                    if (x.kind == "Σταθμός λεωφορείων") v -= 5
+                    if (x.score >= 90 && x.kind in towns) v += 4
                     val a = t.anc
                     if (a != null) {
                         val near = max(0.0, 1 - max(0.0, km(x.lat, x.lon, a.lat, a.lon) - a.km) / 6)
@@ -160,7 +164,7 @@ class Finder(private val src: Source) {
         val m = short.filterNot { it in lead || isNum(it) }.joinToString(" ") { "$it*" }
         if (m.isNotEmpty()) for (x in src.words(m)) put(x, 88 + pull(x, la, lo) * .2, 90.0, null)
         val said = short.joinToString(" ")
-        for (c in got.values) c.v += (if (c.x.kind in towns && c.num == null && c.s >= 95) 5 else 0) + Sound.alike(c.x.nn, said) * .09
+        for (c in got.values) c.v += (if (c.x.kind in towns && c.num == null && c.s >= 95) 5 else 0) + max(Sound.alike(c.x.nn, said), Sound.alike(c.x.nn.substringAfter(' '), said)) * .09
         val out = ArrayList<Hit>()
         for (c in got.values.sortedByDescending { it.v }) {
             if (out.any { it.item.name == c.x.name && km(it.item.lat, it.item.lon, c.x.lat, c.x.lon) < 2 }) continue
@@ -171,7 +175,7 @@ class Finder(private val src: Source) {
         }
         val a = out.firstOrNull(); val b = out.firstOrNull { it.item.name != a?.item?.name }
         // Spelled exactly as said, or clearly ahead of the next name.
-        val exact = a != null && a.alike >= 99 && Sound.words(heard).filterNot { it in lead || isNum(it) }.joinToString(" ").startsWith(Sound.words(a.item.name).joinToString(" "))
+        val exact = a != null && a.alike >= 99 && Sound.words(heard).filterNot { it in lead || isNum(it) }.joinToString(" ").startsWith(Sound.words(a.item.name).joinToString(" ")) && (b == null || a.value - b.value >= 3)
         return Result(out, a != null && (exact || a.alike >= 84 && (b == null || a.value - b.value >= 5)))
     }
 

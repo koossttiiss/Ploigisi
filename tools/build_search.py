@@ -56,6 +56,9 @@ PLACE = {'city':('Πόλη',100,12),'town':('Πόλη',78,5),'suburb':('Περι
 places, streets, pois, addrs = [], defaultdict(list), [], []
 posts, lights = defaultdict(list), []
 
+# Main roads come before side streets of the same name.
+ROAD = {'motorway': 8, 'trunk': 8, 'primary': 8, 'secondary': 6, 'tertiary': 3}
+
 def names(t):
     n = t.get('name:el') or t.get('name') or t.get('brand') or t.get('operator')
     alts = {t.get(k) for k in ('name','name:en','int_name','alt_name','old_name','short_name','loc_name','brand','brand:en')} - {None}
@@ -93,7 +96,7 @@ for o in fp:
             pts = [(n.location.lat, n.location.lon) for n in o.nodes if n.location.valid()]
             if pts:
                 n, a = names(t)
-                streets[n].append((pts[len(pts)//2], a, len(pts)))
+                streets[n].append((pts[len(pts)//2], a, len(pts), ROAD.get(t['highway'].replace('_link', ''), 0)))
     elif o.is_area():
         t = dict((x.k, x.v) for x in o.tags)
         if not (any(k in t for k in ORDER) or 'addr:housenumber' in t or 'addr:postcode' in t or t.get('boundary') == 'postal_code' or t.get('place') in ('island','islet')): continue
@@ -134,10 +137,10 @@ for n, a, k, lat, lon, w in sorted(places, key=lambda p: -PLACE[p[2]][1]):
     add(n, a, PLACE[k][0], '', PLACE[k][1] + 4*w, lat, lon, '' if k == 'city' else area(lat, lon, n))
 for n, segs in streets.items():
     g = defaultdict(list)
-    for (pt, a, c) in segs: g[area(*pt)].append((pt, a, c))
+    for (pt, a, c, r) in segs: g[area(*pt)].append((pt, a, c, r))
     for ar, s in g.items():
         s.sort(key=lambda x: (x[0][0], x[0][1])); m = s[len(s)//2]
-        add(n, m[1], 'Δρόμος', 'οδός', 40 + min(8, len(s)//4), m[0][0], m[0][1], ar)
+        add(n, m[1], 'Δρόμος', 'οδός', 40 + min(8, len(s)//4) + max(x[3] for x in s), m[0][0], m[0][1], ar)
 seen = set()
 for n, a, k, w, sc, lat, lon in pois:
     key = (n, k, round(lat, 3), round(lon, 3))
@@ -164,6 +167,14 @@ CREATE TABLE post(code TEXT PRIMARY KEY,lat REAL,lon REAL,n INTEGER,area TEXT) W
 CREATE TABLE light(lat REAL,lon REAL);
 CREATE VIRTUAL TABLE fts USING fts4(content="",norm,prefix="2,3,4",tokenize=simple);''')
 db.executemany('INSERT INTO item VALUES(?,?,?,?,?,?,?,?,?)', ((i, *r[:7], None if r[1] == 'Διεύθυνση' else sound(r[0])) for i, r in enumerate(rows, 1)))
+# People say "Tsimiski" for "Ioanni Tsimiski": streets are also known without their first word.
+SAINT = {'αγιου', 'αγιασ', 'αγιων', 'αγ', 'οσιου', 'παροδοσ', 'νεα', 'νεασ', 'νεου', 'εθνικησ', 'εθνικη', 'επαρχιακη', 'παλαια', 'προσ'}
+alias = []
+for i, r in enumerate(rows, 1):
+    w = r[6].split()
+    if r[1] == 'Δρόμος' and 2 <= len(w) <= 4 and w[0] not in SAINT and not w[0][0].isdigit() and not w[1][0].isdigit() and len(w[-1]) > 3: alias.append((sound(' '.join(w[1:])), i))
+print('short street names', len(alias))
+db.execute('CREATE TABLE alias(ph TEXT, id INTEGER)'); db.executemany('INSERT INTO alias VALUES(?,?)', alias); db.execute('CREATE INDEX alias_ph ON alias(ph)')
 db.executemany('INSERT INTO post VALUES(?,?,?,?,?)', ((c, round(v[0], 6), round(v[1], 6), v[2], area(v[0], v[1])) for c, v in sorted(codes.items())))
 db.executemany('INSERT INTO light VALUES(?,?)', sorted(lights))
 db.execute('CREATE INDEX light_at ON light(lat)'); db.execute('CREATE INDEX item_ph ON item(ph) WHERE ph IS NOT NULL')

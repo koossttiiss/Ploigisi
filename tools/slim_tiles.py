@@ -26,7 +26,7 @@ def load_lights(path):
     seen = defaultdict(list)
     for lat, lon in json.load(open(path)):
         c = (int(lat * 2000), int(lon * 1500)); k = math.cos(math.radians(lat))
-        if any(math.hypot(lat - a, (lon - b) * k) * 111195 < 32 for y in (-1, 0, 1) for x in (-1, 0, 1) for a, b in seen[(c[0] + y, c[1] + x)]): continue
+        if any(math.hypot(lat - a, (lon - b) * k) * 111195 < 45 for y in (-1, 0, 1) for x in (-1, 0, 1) for a, b in seen[(c[0] + y, c[1] + x)]): continue
         seen[c].append((lat, lon)); n = 1 << 14
         fx = (lon + 180) / 360 * n; fy = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
         LIGHTS[(int(fx), int(fy))].append((int(fx % 1 * 4096), int(fy % 1 * 4096)))

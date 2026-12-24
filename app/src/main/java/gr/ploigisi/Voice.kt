@@ -53,7 +53,7 @@ object Phrase {
     fun read(text: String, asked: Boolean): Ask? {
         var s = Search.norm(text); if (s.isEmpty()) return null
         if (asked) answer(text)?.let { return it }
-        if (no.matches(s)) return Ask.No
+        if (no.matches(s) || answer(text) is Ask.No) return Ask.No
         if (stop.matches(s)) return Ask.Stop
         if (asked && yes.matches(s)) return Ask.Yes
         s = "$s "

@@ -556,14 +556,9 @@ class MainActivity : Activity() {
         return sub
     }
     private fun switch(g: LinearLayout, a: String, on: Boolean, f: (Boolean) -> Unit) {
-        val s = Switch(this).apply { isChecked = on; contentDescription = a; minHeight = dp(44)
-            val st = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()); val blue = if (night) 0xFF6EA0FF.toInt() else 0xFF1D63E0.toInt()
-            thumbTintList = ColorStateList(st, intArrayOf(-1, -1)); trackDrawable = StateListDrawable().apply { addState(st[0], pillTrack(blue)); addState(st[1], pillTrack(if (night) 0xFF4A5665.toInt() else 0xFFAAB4C0.toInt())) }
-            thumbDrawable = InsetDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(-1); setSize(dp(24), dp(24)) }, dp(4)); showText = false
-            setOnCheckedChangeListener { _, v -> f(v) } }
+        val s = Toggle(this, if (night) 0xFF6EA0FF.toInt() else 0xFF1D63E0.toInt(), if (night) 0xFF4A5665.toInt() else 0xFFAAB4C0.toInt()).apply { isChecked = on; contentDescription = a; setOnCheckedChangeListener { _, v -> f(v) } }
         line(g, a, null, s)
     }
-    private fun pillTrack(c: Int) = GradientDrawable().apply { setColor(c); cornerRadius = dp(16).toFloat(); setSize(dp(52), dp(32)) }
     private fun choice(g: LinearLayout, names: List<String>, at: Int, f: (Int) -> Unit) {
         g.addView(row().apply { background = round(pal.chip, 22); setPadding(dp(3), dp(3), dp(3), dp(3))
             names.forEachIndexed { i, t -> addView(TextView(context).apply { text = t; textSize = 15f; typeface = font(600); gravity = Gravity.CENTER; accessibilityDelegate = asButton; isSelected = i == at
@@ -690,7 +685,7 @@ class MainActivity : Activity() {
         val f = onYes; val asked = f != null || picks.isNotEmpty(); Nav.hush(); shutVoice()
         if (yes) { f?.invoke(); return }
         // "No" outside a drive shows the other places that matched, to pick by hand.
-        if (asked && !Nav.active) { clearPlace(); if (options.size > 1) { resultsWrap.visibility = View.VISIBLE; query.setText(optionsFor); main.removeCallbacks(lookup); lookSeq++; showList(options, ""); paintEnds() } else query.setText("") }
+        if (asked && !Nav.active) { clearPlace(); if (options.size > 1) { resultsWrap.visibility = View.VISIBLE; query.setText(if (own) "" else optionsFor); main.removeCallbacks(lookup); lookSeq++; showList(options, ""); paintEnds() } else query.setText("") }
     }
     private fun seek(a: Ask, more: List<Ask.Go>) {
         val n = ++turnNo; val (la, lo) = centre(); val head = Nav.bearing; val driving = Nav.active

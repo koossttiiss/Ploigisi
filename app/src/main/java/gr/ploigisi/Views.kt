@@ -39,6 +39,19 @@ object Paths {
     const val PIN = "M12 21 C7 15 5 12.5 5 9.5 a7 7 0 0 1 14 0 C19 12.5 17 15 12 21 Z M9.7 9.5 a2.3 2.3 0 1 0 4.6 0 a2.3 2.3 0 1 0 -4.6 0"
 }
 
+/** An on-off switch, drawn by hand so that it looks the same on every phone. */
+class Toggle(c: Context, private val onColor: Int, private val offColor: Int) : android.widget.CompoundButton(c) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var at = -1f
+    init { isClickable = true; background = null; buttonDrawable = null }
+    override fun onMeasure(w: Int, h: Int) { val d = resources.displayMetrics.density; setMeasuredDimension((52 * d).roundToInt(), (44 * d).roundToInt()) }
+    override fun onDraw(c: Canvas) {
+        val d = resources.displayMetrics.density; val to = if (isChecked) 1f else 0f
+        if (at < 0) at = to; if (abs(at - to) > .02f) { at += (to - at) * .35f; postInvalidateOnAnimation() } else at = to
+        p.color = if (isChecked) onColor else offColor; c.drawRoundRect(0f, 6 * d, 52 * d, 38 * d, 16 * d, 16 * d, p); p.color = Color.WHITE; c.drawCircle((16 + 20 * at) * d, 22 * d, 12 * d, p)
+    }
+    override fun getAccessibilityClassName(): CharSequence = "android.widget.Switch"
+}
+
 /** The big arrow in the driving banner, drawn from Valhalla's manoeuvre number. */
 class TurnView(c: Context) : View(c) {
     var type = 8; var exit = 0

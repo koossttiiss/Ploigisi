@@ -60,9 +60,9 @@ class Search(c: Context) {
         return null
     }
 
-    private fun items(sql: String, args: Array<String>): List<Pair<String, Item>> {
+    private fun items(sql: String, args: Array<String>, ph: String = "i.ph"): List<Pair<String, Item>> {
         val out = ArrayList<Pair<String, Item>>()
-        db.rawQuery("SELECT i.id,i.name,i.kind,i.area,i.lat,i.lon,i.score,i.nn,i.ph FROM $sql", args).use { c ->
+        db.rawQuery("SELECT i.id,i.name,i.kind,i.area,i.lat,i.lon,i.score,i.nn,$ph FROM $sql", args).use { c ->
             while (c.moveToNext()) out += (c.getString(8) ?: "") to Item(c.getInt(0), c.getString(1), c.getString(2), c.getString(3), c.getDouble(4), c.getDouble(5), c.getInt(6), c.getString(7)) }
         return out
     }
@@ -70,14 +70,15 @@ class Search(c: Context) {
     private val finder by lazy {
         val t = System.currentTimeMillis()
         Finder(object : Finder.Source {
-            override fun sounds(each: (String) -> Unit) = db.rawQuery("SELECT DISTINCT ph FROM item WHERE ph IS NOT NULL", null).use { while (it.moveToNext()) each(it.getString(0)) }
-            override fun named(sounds: List<String>) = if (sounds.isEmpty()) emptyList() else items("item i WHERE i.ph IN (${sounds.joinToString(",") { "?" }}) AND i.ph IS NOT NULL", sounds.toTypedArray())
+            override fun sounds(each: (String) -> Unit) = db.rawQuery("SELECT ph FROM item WHERE ph IS NOT NULL UNION SELECT ph FROM alias", null).use { while (it.moveToNext()) each(it.getString(0)) }
+            override fun named(sounds: List<String>) = if (sounds.isEmpty()) emptyList() else sounds.joinToString(",") { "?" }.let { q -> val a = sounds.toTypedArray(); items("item i WHERE i.ph IN ($q) AND i.ph IS NOT NULL", a) + items("alias a JOIN item i ON i.id=a.id WHERE a.ph IN ($q)", a, "a.ph") }
             override fun words(match: String) = try { items("fts JOIN item i ON i.id=fts.docid WHERE fts MATCH ? AND i.ph IS NOT NULL LIMIT 400", arrayOf(match)).map { it.second } } catch (_: Exception) { emptyList() }
             override fun post(code: String) = this@Search.post(code)
             override fun number(street: Item, num: Int): Pair<DoubleArray, Int>? {
-                val w = street.nn.split(' ').joinToString(" ")
+                // Addresses may carry the first name or not: "Τσιμισκή 43", "Ιωάννη Τσιμισκή 45".
+                val w = street.nn.substringAfterLast(' '); val full = Sound.of(street.name); val short = Sound.of(street.nn.substringAfter(' '))
                 return items("fts JOIN item i ON i.id=fts.docid WHERE fts MATCH ? AND i.kind='Διεύθυνση' AND i.lat BETWEEN ${street.lat - .025} AND ${street.lat + .025} AND i.lon BETWEEN ${street.lon - .032} AND ${street.lon + .032}", arrayOf(w))
-                    .mapNotNull { (_, x) -> if (!x.nn.startsWith(street.nn + " ")) null else x.nn.substring(street.nn.length + 1).takeWhile { it.isDigit() }.toIntOrNull()?.let { n -> doubleArrayOf(x.lat, x.lon) to n } }
+                    .mapNotNull { (_, x) -> val base = Sound.of(x.nn.substringBeforeLast(' ')); if (Sound.alike(base, full) < 90 && Sound.alike(base, short) < 92) null else x.nn.substringAfterLast(' ').takeWhile { it.isDigit() }.toIntOrNull()?.let { n -> doubleArrayOf(x.lat, x.lon) to n } }
                     .filter { abs(it.second - num) <= 10 }.minByOrNull { abs(it.second - num) * 2 + (it.second + num) % 2 }
             }
         }).also { Log.i("Ploigisi", "SOUNDS ${it.size} in ${System.currentTimeMillis() - t}ms") }
@@ -97,10 +98,10 @@ class Search(c: Context) {
     private fun match(n: String, lat: Double, lon: Double): List<Place> {
         val match = n.split(' ').joinToString(" ") { "$it*" }
         return rows("""SELECT i.name,i.kind,i.area,i.lat,i.lon,
-            i.score + CASE WHEN i.nn=? THEN 45 WHEN i.nn LIKE ?||'%' THEN 18 WHEN i.nn LIKE '% '||?||'%' THEN 10 ELSE 0 END
+            i.score + CASE WHEN i.nn=? THEN 45 WHEN i.nn LIKE '% '||? AND i.kind='Δρόμος' THEN 42 WHEN i.nn LIKE ?||'%' THEN 18 WHEN i.nn LIKE '% '||?||'%' THEN 14 ELSE 0 END
             - CASE WHEN i.score<60 THEN MIN(48,(ABS(i.lat-?)+ABS(i.lon-?))*70) ELSE MIN(25,(ABS(i.lat-?)+ABS(i.lon-?))*12) END AS s
             FROM fts JOIN item i ON i.id=fts.docid WHERE fts MATCH ? ORDER BY s DESC LIMIT 40""",
-            arrayOf(n, n, n, "$lat", "$lon", "$lat", "$lon", match))
+            arrayOf(n, n, n, n, "$lat", "$lon", "$lat", "$lon", match))
     }
 
     fun nearby(kind: String, lat: Double, lon: Double): List<Place> =

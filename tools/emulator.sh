@@ -22,11 +22,11 @@ adb shell settings put secure location_mode 3; adb shell settings put global hid
 adb shell run-as gr.ploigisi mkdir -p no_backup; adb shell run-as gr.ploigisi touch no_backup/valhalla.tar no_backup/search.db no_backup/data.txt
 adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; sleep 3
 adb shell ping -c1 -W2 8.8.8.8 | tail -2
-adb logcat -c; (adb logcat -v time > shots/log.txt) &
+adb shell pm disable-user com.google.android.apps.nexuslauncher >/dev/null 2>&1; adb shell am force-stop com.google.android.apps.nexuslauncher; adb logcat -c; (adb logcat -v time > shots/log.txt) &
 ( for i in $(seq 1 9999); do [ -f stopfix ] && break; fix 22.9510 40.6338; sleep 2; done ) & 
 adb shell am start -W -n gr.ploigisi/.MainActivity; sleep 6; shot 01-install
 for i in $(seq 1 60); do adb shell run-as gr.ploigisi ls no_backup 2>/dev/null | grep -q current.txt && break; sleep 3; done; echo "installed after $i"; adb shell run-as gr.ploigisi ls no_backup | sed "s/^/maps-ls /"
-sleep 25; shot 02-map
+sleep 25; tap "Close app"; tap "Wait"; sleep 2; shot 02-map
 go() { adb shell "am start -n gr.ploigisi/.MainActivity $1" >/dev/null; }
 say() { go "--es say '$1'"; }
 geo() { adb shell "am start -a android.intent.action.VIEW -d 'geo:$1?q=$1($2)' gr.ploigisi" >/dev/null; }
@@ -40,8 +40,8 @@ say "πάμε σπίτι"; sleep 7; shot 08-ask-home; say "Akiro."; sleep 3
 say "πάμε στη δουλειά"; sleep 4; shot 09-no-work
 say "Πήγαινε με τι μισκή 48."; sleep 8; shot 10-ask-tsimiski; say "όχι"; sleep 3; shot 11-options; tap "Πίσω"; tap "Καθαρισμός"; tap "Πίσω"; sleep 1
 say "Πλαταμόναση πιαιία"; sleep 5; shot 12-which; say "το πρώτο"; sleep 8; shot 13-picked; say "όχι"; sleep 2; tap "Πίσω"; tap "Καθαρισμός"; tap "Πίσω"; sleep 1
-for t in "Αθήνα, αγαλάτσι." "Κέντρο δράμα." "στο κέντρο της Αθήνας" "Εγνατία εκατόν είκοσι" "πηλέα!" "Μετιτεράνια κόσμο." "Σταδίου 1, 105 64"; do say "$t"; sleep 6; say "άκυρο"; sleep 2; done
-tap "Καθαρισμός"; sleep 1; tap "Πίσω"; sleep 1; adb shell input tap 400 220; sleep 2; adb shell input text "tsimiski%s54623"; sleep 4; shot 14-postcode; tap "Καθαρισμός"; sleep 2; adb shell input keyevent BACK; sleep 1
+for t in "Τσιμισκή σαράντα πέντε" "Αθήνα, αγαλάτσι." "Κέντρο δράμα." "στο κέντρο της Αθήνας" "Εγνατία εκατόν είκοσι" "πηλέα!" "Μετιτεράνια κόσμο." "Σταδίου 1, 105 64"; do say "$t"; sleep 6; say "άκυρο"; sleep 2; done
+tap "Καθαρισμός"; sleep 1; tap "Πίσω"; sleep 1; adb shell input tap 400 220; sleep 2; adb shell input text "tsimiski%s54623"; sleep 4; shot 14-postcode; tap "Καθαρισμός"; sleep 1; adb shell input text "tsimiski%s48"; sleep 4; shot 14b-typed; tap "Καθαρισμός"; sleep 2; adb shell input keyevent BACK; sleep 1
 adb shell input tap 400 220; sleep 3; shot 15-recents; hold "Λευκός Πύργος"; sleep 2; shot 16-hold; tap "Διαγραφή"; sleep 2; shot 17-deleted; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 tap "Ρυθμίσεις"; sleep 3; shot 18-settings; tap "Νύχτα"; sleep 4; shot 19-settings-night; tap "Αυτόματα"; sleep 2; tap "Μέρα"; sleep 3; tap "Πίσω"; sleep 2
 adb shell input keyevent HOME; go ""; sleep 2; fix 22.9484 40.6264; sleep 5; tap "Η θέση μου"; sleep 3; for z in 1 2 3; do adb shell "input tap 540 1300; input tap 540 1300"; sleep 2; done
@@ -64,7 +64,7 @@ for i in $(seq 1 150); do grep -q "MAPS now" shots/log.txt && break; sleep 3; do
 adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; sleep 6; adb shell run-as gr.ploigisi ls -la no_backup no_backup/maps-*
 # the speech engine: fetched once, then used with every network off
 adb shell cmd connectivity airplane-mode disable; adb shell svc wifi enable; adb shell svc data enable; sleep 14
-go "--ez getspeech true"; sleep 8; tap "Απόκρυψη"; tap "Ρυθμίσεις"; sleep 3; shot 40-speech-loading
+tap "Ρυθμίσεις"; sleep 2; tap "Αυτόματα"; sleep 1; tap "Πίσω"; sleep 1; go "--ez getspeech true"; sleep 8; tap "Απόκρυψη"; tap "Ρυθμίσεις"; sleep 3; shot 40-speech-loading
 for i in $(seq 1 200); do grep -q "SPEECH now" shots/log.txt && break; sleep 3; done; echo "speech after $i"; sleep 3; shot 41-speech-ready; tap "Πίσω"
 adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; sleep 5
 adb push tools/test/larisa.wav /data/local/tmp/ >/dev/null; adb shell run-as gr.ploigisi mkdir -p files; adb shell run-as gr.ploigisi cp /data/local/tmp/larisa.wav files/
