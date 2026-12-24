@@ -107,7 +107,7 @@ class Finder(private val src: Source) {
     private class Anchor(val lat: Double, val lon: Double, val alike: Double, val score: Int, val km: Double, val code: Boolean = false)
     private fun anchor(ws: List<String>, cut: Double, la: Double, lo: Double): Anchor? {
         val s = scan(Sound.of(ws.joinToString(" ")), 60, cut).toMap(); if (s.isEmpty()) return null
-        return src.named(s.keys.toList()).filter { it.second.kind in towns }.maxByOrNull { (p, x) -> s[p]!! + pull(x, la, lo) * .25 }?.let { (p, x) -> Anchor(x.lat, x.lon, s[p]!!, x.score, if (x.score >= 90) 6.0 else 1.5) }
+        return src.named(s.keys.toList()).filter { it.second.kind in towns }.maxByOrNull { (p, x) -> s[p]!! + pull(x, la, lo) * .25 - min(18.0, km(x.lat, x.lon, la, lo) * .12) }?.let { (p, x) -> Anchor(x.lat, x.lon, s[p]!!, x.score, if (x.score >= 90) 6.0 else 1.5) }
     }
     private fun centre(w: String) = Sound.alike(Sound.of(w), "ketro") >= 75
 
@@ -140,7 +140,7 @@ class Finder(private val src: Source) {
             val tries = arrayListOf(Try(h, anc, 0))
             if (!city.isNullOrEmpty()) tries += Try(city, null, 2)
             if (num == null && anc == null && city == null) for (q in 1 until h.size) for ((x, y0) in listOf(h.take(q) to h.drop(q), h.drop(q) to h.take(q))) {
-                val y = y0.filterNot { it in lead }; if (y.isNotEmpty()) anchor(y, 80.0, la, lo)?.let { tries += Try(x, it, 1) }
+                val y = y0.filterNot { it in lead }; if (y.isNotEmpty()) anchor(y, 90.0, la, lo)?.let { tries += Try(x, it, 1) }
             }
             for (t in tries) {
                 val p = Sound.of(t.name.joinToString(" ")); val s = scan(p, 60, 56.0).toMap()
