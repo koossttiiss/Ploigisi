@@ -103,18 +103,6 @@ object Bitmaps {
         c.scale(d, d); val s = PathParser.createPathFromPathData("M20 48 C15 32 4 27 4 17 a16 16 0 0 1 32 0 C36 27 25 32 20 48 Z")
         p.color = 0xFFD93A2B.toInt(); c.drawPath(s, p); p.color = Color.WHITE; p.style = Paint.Style.STROKE; p.strokeWidth = 2f; c.drawPath(s, p); p.style = Paint.Style.FILL; c.drawCircle(20f, 17f, 6f, p)
     }
-    /** A small lying traffic light. */
-    fun light(d: Float, night: Boolean, k: Float = 1f) = make((29 * d * k).roundToInt(), (13 * d * k).roundToInt()) { c, p ->
-        c.scale(d * k, d * k); p.color = Color.parseColor(if (night) "#7c8a9b" else "#8b96a3"); c.drawRoundRect(.5f, .5f, 28.5f, 12.5f, 6f, 6f, p)
-        p.color = Color.parseColor(if (night) "#33404f" else "#ffffff"); c.drawRoundRect(1.5f, 1.5f, 27.5f, 11.5f, 5f, 5f, p)
-        for ((x, t) in listOf(7f to "#d9534a", 14.5f to "#e0a52e", 22f to "#3f9d5c")) { p.color = Color.parseColor(t); c.drawCircle(x, 6.5f, 2.4f, p) }
-    }
-    /** The front of a house: two windows on every floor, some of them lit at night. */
-    fun wall(d: Float, i: Int, night: Boolean) = make((12 * d).roundToInt(), (12 * d).roundToInt()) { c, p ->
-        c.scale(c.width / 24f, c.height / 24f); c.drawColor(Color.parseColor((if (night) MapStyle.WALLS_NIGHT else MapStyle.WALLS)[i]))
-        p.color = if (night) 0x2E000000 else 0x21786450; c.drawRect(0f, 21f, 24f, 23.5f, p)
-        for (x in listOf(4f, 15f)) { p.color = Color.parseColor(if (night) (if (i % 2 == 1 && x > 9) "#e9c983" else "#2b3448") else "#9fb2c2"); c.drawRect(x, 6f, x + 6, 16f, p); p.color = if (night) 0x14FFFFFF else 0xBFFFFFFF.toInt(); c.drawRect(x, 16f, x + 6, 17.4f, p) }
-    }
     fun shield(d: Float) = make((20 * d).toInt(), (14 * d).toInt()) { c, p -> p.color = 0xFF2F6B4F.toInt(); c.drawRoundRect(0f, 0f, 20 * d, 14 * d, 3 * d, 3 * d, p) }
     private fun badge(d: Float, color: Long, path: String?) = make((20 * d).toInt(), (20 * d).toInt()) { c, p ->
         c.scale(d, d); p.color = Color.WHITE; c.drawCircle(10f, 10f, 10f, p); p.color = color.toInt(); c.drawCircle(10f, 10f, 8.8f, p)

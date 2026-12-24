@@ -6,16 +6,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class Step(val type: Int, val text: String, val alert: String, val pre: String, val post: String,
-           val begin: Int, val end: Int, val time: Double, val meters: Double, val street: String, val exit: Int, val light: Boolean = false) {
-    fun lit() = Step(type, "Στο φανάρι, " + low(text), "στο φανάρι, " + low(alert.ifEmpty { text }), "Στο φανάρι, " + low(pre.ifEmpty { text }), post, begin, end, time, meters, street, exit, true)
-    private fun low(s: String) = s.replaceFirstChar { it.lowercase() }
-}
+           val begin: Int, val end: Int, val time: Double, val meters: Double, val street: String, val exit: Int)
 
-class Route(val lat: DoubleArray, val lon: DoubleArray, all: List<Step>, val time: Double, val tolls: Boolean, lights: Lights? = null) {
+class Route(val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>, val time: Double, val tolls: Boolean) {
     /** Distance from the start to each point, in metres. */
     val cum = DoubleArray(lat.size).also { for (i in 1 until lat.size) it[i] = it[i - 1] + Geo.dist(lat[i - 1], lon[i - 1], lat[i], lon[i]) }
-    /** Turns made at traffic lights say so. */
-    val steps: List<Step> = if (lights == null) all else all.mapIndexed { i, s -> if (i > 0 && s.type in 9..16 && lights.before(this, s.begin)) s.lit() else s }
     val length get() = cum.last()
     val via: String get() = steps.filter { it.street.isNotEmpty() }.groupBy { it.street }.maxByOrNull { e -> e.value.sumOf { it.meters } }?.key ?: ""
 
@@ -41,7 +36,7 @@ object Greek {
         .replace(Regex("(Στη συνέχεια(?:, σε [^,]+,)?) (\\p{Lu})(?=\\p{Ll})")) { it.groupValues[1] + " " + it.groupValues[2].lowercase() }.trim()
 }
 
-class Router(c: Context, private val lights: Lights? = null) {
+class Router(c: Context) {
     private val engine: Valhalla
 
     init {
@@ -70,7 +65,7 @@ class Router(c: Context, private val lights: Lights? = null) {
                 if (s != null && s.length() > 0) s.getString(0) else "", m.optInt("roundabout_exit_count"))
         }
         val sum = leg0.getJSONObject("summary")
-        return Route(la, lo, steps, sum.getDouble("time"), sum.optBoolean("has_toll"), lights)
+        return Route(la, lo, steps, sum.getDouble("time"), sum.optBoolean("has_toll"))
     }
 
     private fun decode(s: String): Pair<DoubleArray, DoubleArray> {

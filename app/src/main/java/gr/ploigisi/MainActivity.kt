@@ -65,7 +65,7 @@ class MainActivity : Activity() {
     private lateinit var banner: LinearLayout; private lateinit var turn: TurnView; private lateinit var bDist: TextView; private lateinit var bText: TextView
     private lateinit var bar: LinearLayout; private lateinit var nTime: TextView; private lateinit var nInfo: TextView
     private lateinit var speed: LinearLayout; private lateinit var speedNum: TextView
-    private lateinit var side: LinearLayout; private lateinit var locBtn: ImageView; private lateinit var muteBtn: ImageView; private lateinit var gearBtn: ImageView; private lateinit var gearTop: ImageView; private lateinit var bLight: ImageView; private lateinit var vPick: LinearLayout
+    private lateinit var side: LinearLayout; private lateinit var locBtn: ImageView; private lateinit var muteBtn: ImageView; private lateinit var gearBtn: ImageView; private lateinit var gearTop: ImageView; private lateinit var vPick: LinearLayout
     private lateinit var page: LinearLayout; private lateinit var pageWrap: ScrollView; private var pageKind = 0 // 0 closed, 1 settings, 2 name for a place
     private lateinit var micBtn: ImageView; private lateinit var contBtn: TextView
     private lateinit var updCard: LinearLayout; private lateinit var voiceCard: LinearLayout; private lateinit var vTitle: TextView; private lateinit var vHint: TextView; private lateinit var vYes: TextView; private lateinit var vNo: TextView
@@ -116,7 +116,7 @@ class MainActivity : Activity() {
 
     private fun begin() {
         if (isDestroyed) return
-        Nav.work.execute { try { if (Nav.router == null) Nav.router = Router(applicationContext, readLights()) } catch (e: Throwable) { Log.e("Ploigisi", "router", e) }; main.post { if (place != null && plan == null) makePlan() } }
+        Nav.work.execute { try { if (Nav.router == null) Nav.router = Router(applicationContext) } catch (e: Throwable) { Log.e("Ploigisi", "router", e) }; main.post { if (place != null && plan == null) makePlan() } }
         lookups.execute { try { if (Updates.state != State.INSTALLING) Data.tidy(this, Data.current(this)); search = Search(this) } catch (e: Throwable) { Log.e("Ploigisi", "search", e) }; main.post { open(intent) }; search?.ready() }
         buildUi()
         Nav.onChange = { refresh() }
@@ -149,10 +149,9 @@ class MainActivity : Activity() {
             m.addOnRotateListener(object : MapLibreMap.OnRotateListener { override fun onRotateBegin(g: org.maplibre.android.gestures.RotateGestureDetector) = letGo(); override fun onRotate(g: org.maplibre.android.gestures.RotateGestureDetector) {}; override fun onRotateEnd(g: org.maplibre.android.gestures.RotateGestureDetector) {} })
             m.addOnShoveListener(object : MapLibreMap.OnShoveListener {
                 override fun onShoveBegin(g: org.maplibre.android.gestures.ShoveGestureDetector) { tilting = true; if (!follow && SystemClock.uptimeMillis() - heldAt < 700) { follow = true; refresh() } }
-                override fun onShove(g: org.maplibre.android.gestures.ShoveGestureDetector) { heights() }
-                override fun onShoveEnd(g: org.maplibre.android.gestures.ShoveGestureDetector) { tilting = false; val t = m.cameraPosition.tilt.toFloat(); if (Nav.active) Nav.store.driveTilt = t else Nav.store.tilt = if (t < 8) 0f else t; Log.i("Ploigisi", "TILT $t follow $follow"); heights() }
+                override fun onShove(g: org.maplibre.android.gestures.ShoveGestureDetector) {}
+                override fun onShoveEnd(g: org.maplibre.android.gestures.ShoveGestureDetector) { tilting = false; val t = m.cameraPosition.tilt.toFloat(); if (Nav.active) Nav.store.driveTilt = t else Nav.store.tilt = if (t < 8) 0f else t; Log.i("Ploigisi", "TILT $t follow $follow") }
             })
-            m.addOnCameraIdleListener { heights() }
             m.addOnMapLongClickListener { p -> drop(p); true }
             m.addOnMapClickListener { p -> tap(p) }
             loadStyle()
@@ -200,8 +199,7 @@ class MainActivity : Activity() {
         banner = row().apply { visibility = View.GONE; background = round(0xFF173F8F.toInt(), 22); elevation = dp(6).toFloat(); setPadding(dp(18), dp(16), dp(18), dp(16)); isClickable = true; contentDescription = "Επανάληψη οδηγίας"; setOnClickListener { repeatStep() } }
         turn = TurnView(this)
         bDist = text(32f, 700, null).apply { setTextColor(-1) }; bText = text(19f, 500, null).apply { setTextColor(-1); maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(4), 0, 0) }
-        bLight = ImageView(this).apply { setImageBitmap(Bitmaps.light(d, true, 1.55f)); contentDescription = "Φανάρι"; visibility = View.GONE }
-        banner.addView(turn, dp(58), dp(58)); banner.addView(col().apply { addView(row().apply { addView(bDist); addView(bLight, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) }) }); addView(bText) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(18) })
+        banner.addView(turn, dp(58), dp(58)); banner.addView(col().apply { addView(bDist); addView(bText) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(18) })
         root.addView(banner, lp(MATCH, WRAP, Gravity.TOP))
 
         bar = row().apply { visibility = View.GONE; isClickable = true; elevation = dp(8).toFloat(); skin += { p -> background = GradientDrawable().apply { setColor(p.panel); cornerRadii = floatArrayOf(dp(26).toFloat(), dp(26).toFloat(), dp(26).toFloat(), dp(26).toFloat(), 0f, 0f, 0f, 0f) } } }
@@ -303,9 +301,8 @@ class MainActivity : Activity() {
         m.setStyle(Style.Builder().fromJson(MapStyle.json(pal, Data.tiles(this)))) { s ->
             s.addImage("arrow", Bitmaps.arrow(d)); s.addImage("dot", Bitmaps.dot(d)); s.addImage("pin", Bitmaps.pin(d)); s.addImage("shield", Bitmaps.shield(d))
             for ((k, v) in Bitmaps.pois(d)) s.addImage(k, v)
-            s.addImage("light", Bitmaps.light(d, night)); for (i in 0..4) s.addImage("wall$i", Bitmaps.wall(d, i, night))
-            style = s; drawnSeg = -1; solidNow = false
-            calm(); showLights(); heights(); drawPin(); drawRoute(); drawMe()
+            style = s; drawnSeg = -1
+            calm(); drawPin(); drawRoute(); drawMe()
         }
     }
     private fun src(n: String) = style?.getSourceAs<GeoJsonSource>(n)
@@ -316,21 +313,13 @@ class MainActivity : Activity() {
         val v = if (Nav.active) "none" else "visible"
         for (id in listOf("poi2", "poi3", "hn", "peak")) style?.getLayer(id)?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(v))
     }
-    private fun showLights() { style?.getLayer("lights")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (Nav.store.lights) "visible" else "none")) }
-    private var solidNow = false; private var tilting = false; private var heldAt = 0L; private var saving = false
-    /** Buildings stand up only on a tilted map, close by, and when the battery allows. */
-    private fun heights() {
-        val c = map?.cameraPosition ?: return; val s = style ?: return
-        val on = Nav.store.solid && !saving && c.tilt > (if (solidNow) 12 else 16) && c.zoom > 14.9
-        if (on == solidNow) return; solidNow = on
-        for (id in listOf("b3s", "b3w", "b3r")) s.getLayer(id)?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (on) "visible" else "none"))
-    }
-    /** Under 20% and not charging, or when asked: no standing buildings and calmer movement. */
+    private var tilting = false; private var heldAt = 0L; private var saving = false
+    /** Under 20% and not charging, or when asked: calmer movement. */
     private fun battery() {
         val i = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
         val pc = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / max(1, i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)); val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         val on = when (Nav.store.saver) { 0 -> false; 2 -> true; else -> pc < 20 && !plugged }
-        if (on != saving) { saving = on; Log.i("Ploigisi", "SAVER $on $pc%"); heights(); if (on && Nav.store.saver == 1 && Nav.active) note("Οικονομία μπαταρίας, $pc%") }
+        if (on != saving) { saving = on; Log.i("Ploigisi", "SAVER $on $pc%"); if (on && Nav.store.saver == 1 && Nav.active) note("Οικονομία μπαταρίας, $pc%") }
         try { mapView.setMaximumFps(if (on) 15 else 60) } catch (_: Exception) {}
     }
     private val batteryTick = object : Runnable { override fun run() { main.removeCallbacks(this); if (!started) return; battery(); main.postDelayed(this, 30_000) } }
@@ -371,9 +360,8 @@ class MainActivity : Activity() {
     private fun showDrive() {
         val r = Nav.route ?: return
         val s = r.steps[Nav.step]
-        if (Nav.arrived) { turn.set(4, 0); bDist.text = "Έφτασες"; bLight.visibility = View.GONE; bText.text = Nav.dest?.title; val a = Nav.after; nTime.text = if (a != null) "Μετά" else "Τέλος διαδρομής"; nInfo.text = a?.title ?: "" }
+        if (Nav.arrived) { turn.set(4, 0); bDist.text = "Έφτασες"; bText.text = Nav.dest?.title; val a = Nav.after; nTime.text = if (a != null) "Μετά" else "Τέλος διαδρομής"; nInfo.text = a?.title ?: "" }
         else {
-            bLight.visibility = if (s.light && Nav.store.lights) View.VISIBLE else View.GONE
             turn.set(s.type, s.exit); bDist.text = if (Nav.toStep < 30) "Τώρα" else "Σε ${Geo.meters(Nav.toStep)}"; bText.text = s.text
             nTime.text = Geo.duration(Nav.leftTime)
             nInfo.text = "${if (Nav.left < 30) "0 μ." else Geo.meters(Nav.left)} Άφιξη ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + (Nav.leftTime * 1000).toLong()))}"
@@ -479,7 +467,7 @@ class MainActivity : Activity() {
         Updates.onInstalled = {
             lookups.execute { val o = search; try { search = Search(this) } catch (e: Throwable) { Log.e("Ploigisi", "search", e) }; try { o?.close() } catch (_: Exception) {} }
             Nav.work.execute {
-                try { Nav.router = Router(applicationContext, readLights()) } catch (e: Throwable) { Log.e("Ploigisi", "router", e) }
+                try { Nav.router = Router(applicationContext) } catch (e: Throwable) { Log.e("Ploigisi", "router", e) }
                 main.post { loadStyle(); lookups.execute { Data.tidy(this, Data.current(this)) } }
             }
             paintPacks()
@@ -586,14 +574,12 @@ class MainActivity : Activity() {
         packPaint?.invoke()
         val g2 = group("Εμφάνιση")
         choice(g2, listOf("Αυτόματα", "Μέρα", "Νύχτα"), st.theme) { st.theme = it; pickTheme(); drawSettings() }
-        switch(g2, "Κτίρια 3D", st.solid) { st.solid = it; heights() }
-        switch(g2, "Φανάρια", st.lights) { st.lights = it; showLights(); refresh() }
         val g3 = group("Οδήγηση")
         switch(g3, "Φωνητικές οδηγίες", !st.mute) { st.mute = !it; if (st.mute) Nav.hush(); applySkin() }
         switch(g3, "Χωρίς διόδια", !st.tolls) { st.tolls = !it; showTolls(); if (place != null && !Nav.active) makePlan() }
         val g4 = group("Οικονομία μπαταρίας")
         choice(g4, listOf("Ποτέ", "Αυτόματα", "Πάντα"), st.saver) { st.saver = it; battery(); drawSettings() }
-        g4.addView(plain(when (st.saver) { 0 -> "Κτίρια 3D και ομαλή κίνηση μέχρι τέλους."; 2 -> "Χωρίς κτίρια 3D και με πιο αραιή κίνηση."; else -> "Ανάβει μόνη της κάτω από 20%, όταν δεν φορτίζει." }, 14f, 400, pal.soft2), LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(18), dp(4), dp(18), dp(10)) })
+        g4.addView(plain(when (st.saver) { 0 -> "Ομαλή κίνηση του χάρτη μέχρι τέλους."; 2 -> "Ο χάρτης κινείται πιο αραιά και καίει λιγότερο."; else -> "Ανάβει μόνη της κάτω από 20%, όταν δεν φορτίζει." }, 14f, 400, pal.soft2), LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(18), dp(4), dp(18), dp(10)) })
         page.addView(plain("My Maps, έκδοση ${BuildConfig.VERSION_NAME}\nΧάρτες © OpenStreetMap. Φωνή: NVIDIA Parakeet, CC BY 4.0", 13f, 400, pal.soft2).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(24), dp(18), dp(24), dp(24)) })
         pageWrap.post { pageWrap.scrollTo(0, y) }
     }
@@ -626,7 +612,6 @@ class MainActivity : Activity() {
         showSaved(); if (resultsWrapOpen()) showStart()
         note("Διαγράφηκε. Πάτα εδώ για αναίρεση.", 6000) { Nav.store.keep(s, r); showSaved(); if (resultsWrapOpen()) showStart(); note("Επανήλθε") }
     }
-    private fun readLights(): Lights? = try { Search(this).let { s -> s.lights().also { s.close(); Log.i("Ploigisi", "LIGHTS ${it.size}") } } } catch (e: Throwable) { null }
 
     // ---- voice ----
     private var bySpeech = false                 // the next route is read out and asks yes or no
@@ -755,6 +740,7 @@ class MainActivity : Activity() {
         i?.getStringExtra("wav")?.let { t -> i.removeExtra("wav"); val b = java.io.File(filesDir, t).readBytes(); feed = FloatArray((b.size - 44) / 2) { ((b[45 + it * 2].toInt() shl 8) or (b[44 + it * 2].toInt() and 255)) / 32768f }; fake = false; speakNow() }
         if (i?.getBooleanExtra("getspeech", false) == true) { i.removeExtra("getspeech"); SpeechPack.check(true, true) }
         if (i?.hasExtra("shove") == true) { val up = i.getIntExtra("shove", 0); i.removeExtra("shove"); shove(up * d) }
+        if (i?.getBooleanExtra("stray", false) == true) { i.removeExtra("stray"); Nav.stray = true }
         i?.getIntExtra("battery", -1)?.let { v -> if (v >= 0) { i.removeExtra("battery"); Nav.store.saver = v; battery() } }
         i?.getStringExtra("say")?.let { t -> i.removeExtra("say"); fake = true; own = true; if (voiceCard.visibility != View.VISIBLE) speakNow(); heard(listOf(t), null) }
         if (i?.getBooleanExtra("oldmaps", false) == true) { i.removeExtra("oldmaps"); Data.pretendOld(this); Updates.check(true) }

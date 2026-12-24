@@ -38,10 +38,4 @@ class PhraseTest {
     @Test fun oneToOne() {
         assertEquals("Στρίψε δεξιά στην Τσιμισκή", Greek.fix("Στρίψτε δεξιά στη Τσιμισκή")); assertEquals("Μείνε αριστερά για να πάρεις τη ράμπα", Greek.fix("Μείνετε αριστερά για να πάρετε τη ράμπα")); assertEquals("Έφτασες στον προορισμό σου", Greek.fix("Φτάσατε στον προορισμό σας"))
     }
-    @Test fun lights() {
-        val la = DoubleArray(5) { 40.6300 + it * .0005 }; val lo = DoubleArray(5) { 22.95 }
-        fun step(t: Int, a: Int) = Step(t, "Στρίψε δεξιά στην Α", "Στρίψε δεξιά", "Στρίψε δεξιά στην Α.", "", a, a, 1.0, 1.0, "", 0)
-        val r = Route(la, lo, listOf(step(1, 0), step(10, 2), step(10, 3), step(4, 4)), 60.0, false, Lights(doubleArrayOf(40.63092, 40.6312), doubleArrayOf(22.95, 22.9503)))
-        assertEquals("Στο φανάρι, στρίψε δεξιά στην Α", r.steps[1].text); assertEquals(true, r.steps[1].light); assertEquals(false, r.steps[2].light); assertEquals(false, r.steps[3].light)
-    }
 }

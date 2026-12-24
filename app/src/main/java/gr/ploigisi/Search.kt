@@ -96,8 +96,6 @@ class Search(c: Context) {
         return Heard(r.hits.map { h -> Place(h.item.name + (h.num?.let { " $it" } ?: ""), listOf(if (h.num != null) "Διεύθυνση" else h.item.kind, h.item.area).filter { it.isNotEmpty() && it != h.item.name }.joinToString(" · "), h.lat, h.lon) }, r.sure)
     }
 
-    /** Every traffic light, for the spoken directions. */
-    fun lights(): Lights = try { db.rawQuery("SELECT lat,lon FROM light", null).use { c -> val a = DoubleArray(c.count); val o = DoubleArray(c.count); var i = 0; while (c.moveToNext()) { a[i] = c.getDouble(0); o[i++] = c.getDouble(1) }; Lights(a, o) } } catch (_: Exception) { Lights(DoubleArray(0), DoubleArray(0)) }
     fun close() = db.close()
 
     private fun match(n: String, lat: Double, lon: Double): List<Place> {
@@ -173,34 +171,9 @@ class Store(c: Context) {
     private fun flag(k: String, d: Boolean) = p.getBoolean(k, d); private fun set(k: String, v: Boolean) = p.edit().putBoolean(k, v).apply()
     var tolls: Boolean get() = flag("tolls", true); set(v) = set("tolls", v)
     var mute: Boolean get() = flag("mute", false); set(v) = set("mute", v)
-    var solid: Boolean get() = flag("solid", true); set(v) = set("solid", v)     // buildings with height
-    var lights: Boolean get() = flag("lights", true); set(v) = set("lights", v)
     var theme: Int get() = p.getInt("theme", 0); set(v) = p.edit().putInt("theme", v).apply()   // 0 automatic, 1 day, 2 night
     var saver: Int get() = p.getInt("saver", 1); set(v) = p.edit().putInt("saver", v).apply()   // 0 never, 1 under 20%, 2 always
     var tilt: Float get() = p.getFloat("tilt", 0f); set(v) = p.edit().putFloat("tilt", v).apply()
     var driveTilt: Float get() = p.getFloat("drivetilt", 48f); set(v) = p.edit().putFloat("drivetilt", v).apply()
     var offered: Boolean get() = flag("offered", false); set(v) = set("offered", v)
-}
-
-/** Traffic lights in small squares, so that the ones along a route are found fast. */
-class Lights(private val lat: DoubleArray, private val lon: DoubleArray) {
-    private val grid = HashMap<Long, MutableList<Int>>()
-    private fun key(y: Int, x: Int) = y.toLong() * 100000 + x
-    init { for (i in lat.indices) grid.getOrPut(key((lat[i] * 500).toInt(), (lon[i] * 400).toInt())) { ArrayList() } += i }
-    val size get() = lat.size
-    /** Is there a light on the road from [back] metres before the turn to just after it? */
-    fun before(r: Route, at: Int, back: Double = 40.0): Boolean {
-        if (lat.isEmpty()) return false
-        val m = r.cum[at]; val y = (r.lat[at] * 500).toInt(); val x = (r.lon[at] * 400).toInt(); val k = Math.cos(Math.toRadians(r.lat[at]))
-        for (a in y - 1..y + 1) for (b in x - 1..x + 1) for (i in grid[key(a, b)] ?: continue) {
-            var j = at; while (j > 0 && r.cum[j] > m - back) j--
-            while (j < r.lat.size - 1 && r.cum[j] < m + 12) {
-                val px = (lon[i] - r.lon[j]) * k; val py = lat[i] - r.lat[j]; val dx = (r.lon[j + 1] - r.lon[j]) * k; val dy = r.lat[j + 1] - r.lat[j]; val q = dx * dx + dy * dy
-                val t = if (q == 0.0) 0.0 else ((px * dx + py * dy) / q).coerceIn(0.0, 1.0); val along = r.cum[j] + t * (r.cum[j + 1] - r.cum[j])
-                if (Math.hypot(px - t * dx, py - t * dy) * 111195 < 6 && along >= m - back && along <= m + 12) return true
-                j++
-            }
-        }
-        return false
-    }
 }

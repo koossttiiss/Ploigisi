@@ -41,7 +41,8 @@ object Nav : LocationListener {
     var onChange: (() -> Unit)? = null
 
     private var along = 0.0
-    private var off = 0
+    private var off = 0                // how sure it is that the car took another road; 3 means a new route
+    private var apart = 0.0            // how far from its own start the route was found, as in a car park
     private var lastAgain = -60000L
     private val said = HashSet<String>()
     private var tts: TextToSpeech? = null
@@ -157,7 +158,7 @@ object Nav : LocationListener {
         onChange?.invoke()
     }
 
-    private fun reset() { along = 0.0; off = 0; seg = 0; step = 1; said.clear() }
+    private fun reset() { along = 0.0; apart = 0.0; off = 0; seg = 0; step = 1; said.clear() }
 
     fun stop() {
         sim?.let { main.removeCallbacks(it) }; sim = null
@@ -180,28 +181,32 @@ object Nav : LocationListener {
         val r = route ?: return
         if (arrived) return
         val k = cos(Math.toRadians(l.latitude))
-        var best = Double.MAX_VALUE; var bi = seg; var bt = 0.0
+        var best = Double.MAX_VALUE; var metres = 0.0; var bi = seg; var bt = 0.0
         fun scan(a: Int, b: Int) {
             for (i in a until b) {
                 val x = (l.longitude - r.lon[i]) * k; val y = l.latitude - r.lat[i]
                 val dx = (r.lon[i + 1] - r.lon[i]) * k; val dy = r.lat[i + 1] - r.lat[i]
                 val q = dx * dx + dy * dy
                 val t = if (q == 0.0) 0.0 else ((x * dx + y * dy) / q).coerceIn(0.0, 1.0)
-                var d = hypot(x - t * dx, y - t * dy) * 111195
+                var d = hypot(x - t * dx, y - t * dy) * 111195; val real = d
                 // On a road that doubles back, trust the direction of travel.
                 if (l.hasBearing() && l.speed > 3 && q > 0 && abs(Geo.turn(l.bearing.toDouble(), Geo.bearing(r.lat[i], r.lon[i], r.lat[i + 1], r.lon[i + 1]))) > 100) d += 30
-                if (d < best) { best = d; bi = i; bt = t }
+                if (d < best) { best = d; metres = real; bi = i; bt = t }
             }
         }
         val n = r.lat.size - 1
         var hi = seg; while (hi < n && r.cum[hi] < along + 600) hi++
         var lo = seg; while (lo > 0 && r.cum[lo] > along - 80) lo--
         scan(lo, max(hi, min(n, lo + 1)))
-        val limit = max(35.0, min(80.0, l.accuracy * 1.5))
-        if (best > limit) scan(0, n)
-        if (best > limit) {
+        val near = max(18.0, min(45.0, l.accuracy * 1.3)) + apart; val far = max(35.0, min(80.0, l.accuracy * 1.5)) + apart
+        if (best > near) scan(0, n)
+        if (best > near) {
+            // Far away, or heading elsewhere: two fixes are enough. Only a little to the side may be a poor signal: three.
+            val aside = l.hasBearing() && l.speed > 3 && abs(Geo.turn(l.bearing.toDouble(), Geo.bearing(r.lat[bi], r.lon[bi], r.lat[bi + 1], r.lon[bi + 1]))) > 35
+            off += if (metres > far || aside) 2 else 1
+            Log.i("Ploigisi", "OFF ${metres.toInt()}m aside $aside $off")
             snapLat = l.latitude; snapLon = l.longitude
-            if (++off >= 3 && !rerouting) again(l)
+            if (off >= 3 && !rerouting) again(l)
             return
         }
         off = 0; seg = bi
@@ -230,22 +235,23 @@ object Nav : LocationListener {
     private fun again(l: Location) {
         val d = dest ?: return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastAgain < 5000) return
-        rerouting = true
-        if (now - lastAgain > 25000) say("Υπολογίζω νέα διαδρομή")
+        if (now - lastAgain < 2500) return
+        rerouting = true; hush() // the old directions no longer count
         lastAgain = now
-        plan(d, if (l.speed > 2) bearing else null) { r, _ ->
+        plan(d, if (l.speed > 2) (if (l.hasBearing()) l.bearing.toDouble() else bearing) else null) { r, _ ->
             rerouting = false; off = 0
-            if (r != null && active && dest === d) { route = r; reset(); measure(); loc?.let { follow(it) }; routeVersion++ }
+            if (r != null && active && dest === d) { Log.i("Ploigisi", "NEW ROUTE after ${SystemClock.elapsedRealtime() - now}ms"); route = r; reset(); apart = loc?.let { min(60.0, Geo.dist(it.latitude, it.longitude, r.lat[0], r.lon[0]) - 25) }?.coerceAtLeast(0.0) ?: 0.0; measure(); say(r.steps[0].pre.ifEmpty { r.steps[0].text }, true); loc?.let { follow(it) }; routeVersion++ }
             onChange?.invoke()
         }
     }
     var routeVersion = 0; private set
 
+    /** Test builds only: the demo car misses its first turn. */
+    var stray = false
     /** Demo drive along the route, for trying the app without moving. */
     private fun drive() {
         val r = route ?: return
-        var at = 0.0
+        var at = 0.0; var gone = 0.0; val miss = stray; stray = false
         val t = object : Runnable {
             override fun run() {
                 val rr = route; if (!active || rr !== r || arrived) return
@@ -254,10 +260,13 @@ object Nav : LocationListener {
                 var i = r.cum.indexOfLast { it <= at }.coerceIn(0, r.lat.size - 2)
                 while (i < r.lat.size - 2 && r.cum[i + 1] == r.cum[i]) i++
                 val f = ((at - r.cum[i]) / max(.01, r.cum[i + 1] - r.cum[i])).coerceIn(0.0, 1.0)
+                val turn = r.steps[1].begin; val way = if (miss && at > r.cum[turn] && turn > 0) Geo.bearing(r.lat[turn - 1], r.lon[turn - 1], r.lat[turn], r.lon[turn]) else null
+                if (way != null) gone += v
                 take(Location(LocationManager.GPS_PROVIDER).apply {
                     latitude = r.lat[i] + f * (r.lat[i + 1] - r.lat[i]); longitude = r.lon[i] + f * (r.lon[i + 1] - r.lon[i])
                     speed = v.toFloat(); accuracy = 4f; time = System.currentTimeMillis()
                     bearing = Geo.bearing(r.lat[i], r.lon[i], r.lat[i + 1], r.lon[i + 1]).toFloat()
+                    if (way != null) { bearing = way.toFloat(); val q = Math.toRadians(way); latitude = r.lat[turn] + gone * cos(q) / 111195; longitude = r.lon[turn] + gone * sin(q) / 111195 / cos(Math.toRadians(r.lat[turn])) }
                 }, true)
                 main.postDelayed(this, 1000)
             }
