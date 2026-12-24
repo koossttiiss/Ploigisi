@@ -66,11 +66,11 @@ class Router(c: Context) {
     @Synchronized fun route(aLat: Double, aLon: Double, heading: Double?, bLat: Double, bLon: Double, tolls: Boolean, short: Boolean? = null, by: DoubleArray? = null): Route {
         val s = short ?: (Geo.dist(aLat, aLon, bLat, bLon) < 22000)
         if (by != null) {
-            // The exact side of the road first; if that means a loop to turn round, the other side or the street beside it will do.
+            // Any lane or side road within a few steps of the finger counts the same, so a wide avenue never means a loop through back streets.
             val opt = JSONObject().put("maneuver_penalty", 0).put("use_distance", 0.3)
             fun go(r: Int) = ask(aLat, aLon, heading, bLat, bLon, tolls, opt, 0, s, by, r).first()
-            val near = go(20); val wide = try { go(70) } catch (e: Exception) { near }
-            return if (wide.length < near.length - 300) wide else near
+            val near = go(35); val wide = try { go(60) } catch (e: Exception) { near }
+            return if (wide.length < near.length - 250) wide else near
         }
         if (s) { val r = ask(aLat, aLon, heading, bLat, bLon, tolls, JSONObject().put("shortest", true), 0, true).first(); if (short != null || r.length <= 25000) return r }
         // Turns are paid for in seconds only, and of the ways the engine offers the one with the least time wins.
@@ -81,7 +81,7 @@ class Router(c: Context) {
         val from = JSONObject().put("lat", aLat).put("lon", aLon).put("radius", 15)
         if (heading != null) from.put("heading", heading.toInt()).put("heading_tolerance", 60)
         val q = JSONObject()
-            .put("locations", JSONArray().put(from).apply { if (by != null) put(JSONObject().put("lat", by[0]).put("lon", by[1]).put("type", "through").put("radius", radius)) }.put(JSONObject().put("lat", bLat).put("lon", bLon)))
+            .put("locations", JSONArray().put(from).apply { if (by != null) put(JSONObject().put("lat", by[0]).put("lon", by[1]).put("type", "through").put("radius", radius).put("rank_candidates", false)) }.put(JSONObject().put("lat", bLat).put("lon", bLon)))
             .put("costing", "auto").put("language", "el-GR").put("units", "kilometers")
             .put("costing_options", JSONObject().put("auto", auto.put("use_tolls", if (tolls) 0.6 else 0.0)))
         if (more > 0) q.put("alternates", more)
