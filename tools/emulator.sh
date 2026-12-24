@@ -32,9 +32,9 @@ say() { go "--es say '$1'"; }
 geo() { adb shell "am start -a android.intent.action.VIEW -d 'geo:$1?q=$1($2)' gr.ploigisi" >/dev/null; }
 tap "Ρυθμίσεις"; sleep 2; shot 025-settings; tap "Μέρα"; sleep 2; tap "Πίσω"; sleep 2
 geo 40.5827,22.9530 "Kalamaria"; sleep 10; shot 03-first
-go "--es road 40.6010,22.9560"; sleep 6; shot 04-low-road; go "--es road 40.6350,22.9850"; sleep 6; shot 05-ring-road
+go "--es road 40.6010,22.9560"; sleep 6; shot 04-low-road; go "--es road 40.618143,22.962772"; sleep 6; shot 05-second-road
 go "--ez stray true"; sleep 1; tap "Εικονική οδήγηση"; for i in $(seq 1 40); do grep -q "NEW ROUTE" shots/log.txt && break; sleep 1; done; sleep 2; shot 06-new-route-by; tap "Τέλος"; sleep 3
-geo 40.5827,22.9530 "Kalamaria"; sleep 8; go "--es road 40.6350,22.9850"; sleep 5; tap "Πιο σύντομη"; sleep 4; shot 07-back-to-first
+geo 40.5827,22.9530 "Kalamaria"; sleep 8; go "--es road 40.618143,22.962772"; sleep 5; shot 065-before-back; tap "Πιο σύντομη"; sleep 4; shot 07-back-to-first
 tap "Εικονική οδήγηση"; sleep 25; shot 08-drive; tap "Τέλος"; sleep 2
 geo 40.0969,23.3119 "Sani"; sleep 12; shot 09-far
 grep -E "Ploigisi|AndroidRuntime|FATAL" shots/log.txt | cut -c1-260 | tail -200
