@@ -37,4 +37,4 @@ geo 40.0969,23.3119 "Sani"; sleep 12; go "--ez stray true"; sleep 1; tap "Εικ
 geo 40.6326,22.9407 "Aristotelous"; sleep 10; tap "Εικονική οδήγηση"; sleep 45; shot 08-drive-on; tap "Τέλος"; sleep 2
 adb shell input tap 400 220; sleep 3; adb shell input text "tsimiski%s48"; sleep 4; shot 09-typed
 grep -E "Ploigisi|AndroidRuntime|FATAL" shots/log.txt | cut -c1-260 | tail -200
-rm -f shots/u.xml; exit 0
+touch stopfix; sleep 3; pkill -f "adb logcat"; rm -f shots/u.xml; exit 0
