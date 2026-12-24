@@ -66,12 +66,14 @@ class Search(c: Context) {
             while (c.moveToNext()) out += (c.getString(8) ?: "") to Item(c.getInt(0), c.getString(1), c.getString(2), c.getString(3), c.getDouble(4), c.getDouble(5), c.getInt(6), c.getString(7)) }
         return out
     }
+    /** Maps made before version 3 of the app lack the short street names. */
+    private val short by lazy { try { db.rawQuery("SELECT 1 FROM alias LIMIT 1", null).use { it.count > 0 } } catch (_: Exception) { false } }
     /** Compares what was heard with the sound of every name on the map. Reads them all once, on first use. */
     private val finder by lazy {
         val t = System.currentTimeMillis()
         Finder(object : Finder.Source {
-            override fun sounds(each: (String) -> Unit) = db.rawQuery("SELECT ph FROM item WHERE ph IS NOT NULL UNION SELECT ph FROM alias", null).use { while (it.moveToNext()) each(it.getString(0)) }
-            override fun named(sounds: List<String>) = if (sounds.isEmpty()) emptyList() else sounds.joinToString(",") { "?" }.let { q -> val a = sounds.toTypedArray(); items("item i WHERE i.ph IN ($q) AND i.ph IS NOT NULL", a) + items("alias a JOIN item i ON i.id=a.id WHERE a.ph IN ($q)", a, "a.ph") }
+            override fun sounds(each: (String) -> Unit) = db.rawQuery("SELECT ph FROM item WHERE ph IS NOT NULL UNION SELECT ph FROM ${if (short) "alias" else "item WHERE ph IS NOT NULL"}", null).use { while (it.moveToNext()) each(it.getString(0)) }
+            override fun named(sounds: List<String>) = if (sounds.isEmpty()) emptyList() else sounds.joinToString(",") { "?" }.let { q -> val a = sounds.toTypedArray(); items("item i WHERE i.ph IN ($q) AND i.ph IS NOT NULL", a) + if (!short) emptyList() else items("alias a JOIN item i ON i.id=a.id WHERE a.ph IN ($q)", a, "a.ph") }
             override fun words(match: String) = try { items("fts JOIN item i ON i.id=fts.docid WHERE fts MATCH ? AND i.ph IS NOT NULL LIMIT 400", arrayOf(match)).map { it.second } } catch (_: Exception) { emptyList() }
             override fun post(code: String) = this@Search.post(code)
             override fun number(street: Item, num: Int): Pair<DoubleArray, Int>? {
