@@ -39,7 +39,10 @@ class Search(c: Context) {
         val r = match(n, lat, lon)
         // Many house numbers are missing from the map; the street itself is the next best thing.
         val plain = n.split(' ').filterNot { it[0].isDigit() }.joinToString(" ")
-        return if (r.isEmpty() && plain.length > 1 && plain != n) match(plain, lat, lon) else r
+        if (r.isNotEmpty() || plain.length < 2 || plain == n) return r
+        // A number the map lacks: the closest number of that street goes first, under the name that was asked for.
+        val near = try { heard(text, lat, lon).places.firstOrNull { p -> p.info.startsWith("Διεύθυνση") } } catch (_: Exception) { null }
+        return listOfNotNull(near) + match(plain, lat, lon)
     }
 
     /** Spoken Greek bends names ("στους Νέους Επιβάτες"), so when nothing fits the endings are cut off. */

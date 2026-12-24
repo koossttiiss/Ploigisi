@@ -42,7 +42,7 @@ say "Πήγαινε με τι μισκή 48."; sleep 8; shot 10-ask-tsimiski; sa
 say "Πλαταμόναση πιαιία"; sleep 5; shot 12-which; say "το πρώτο"; sleep 8; shot 13-picked; say "όχι"; sleep 2; tap "Πίσω"; tap "Καθαρισμός"; tap "Πίσω"; sleep 1
 for t in "Τσιμισκή σαράντα πέντε" "Αθήνα, αγαλάτσι." "Κέντρο δράμα." "στο κέντρο της Αθήνας" "Εγνατία εκατόν είκοσι" "πηλέα!" "Μετιτεράνια κόσμο." "Σταδίου 1, 105 64"; do say "$t"; sleep 6; say "άκυρο"; sleep 2; done
 tap "Καθαρισμός"; sleep 1; tap "Πίσω"; sleep 1; adb shell input tap 400 220; sleep 2; adb shell input text "tsimiski%s54623"; sleep 4; shot 14-postcode; tap "Καθαρισμός"; sleep 1; adb shell input text "tsimiski%s48"; sleep 4; shot 14b-typed; tap "Καθαρισμός"; sleep 2; adb shell input keyevent BACK; sleep 1
-adb shell input tap 400 220; sleep 3; shot 15-recents; hold "Λευκός Πύργος"; sleep 2; shot 16-hold; tap "Διαγραφή"; sleep 2; shot 17-deleted; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+adb shell input tap 400 220; sleep 3; shot 15-recents; hold "Σπίτι"; sleep 2; shot 16-hold; tap "Διαγραφή"; sleep 2; shot 17-deleted; tap "Διαγράφηκε. Πάτα εδώ για αναίρεση."; sleep 2; shot 17b-back; tap "Πίσω"; sleep 1
 tap "Ρυθμίσεις"; sleep 3; shot 18-settings; tap "Νύχτα"; sleep 4; shot 19-settings-night; tap "Αυτόματα"; sleep 2; tap "Μέρα"; sleep 3; tap "Πίσω"; sleep 2
 adb shell input keyevent HOME; go ""; sleep 2; fix 22.9484 40.6264; sleep 5; tap "Η θέση μου"; sleep 3; for z in 1 2 3; do adb shell "input tap 540 1300; input tap 540 1300"; sleep 2; done
 go "--ei shove 170"; sleep 6; shot 20-tilted; tap "Ρυθμίσεις"; sleep 2; tap "Νύχτα"; sleep 3; tap "Πίσω"; sleep 6; shot 21-tilted-night; tap "Ρυθμίσεις"; sleep 2; tap "Μέρα"; sleep 2; tap "Πίσω"; sleep 2

@@ -245,7 +245,7 @@ class MainActivity : Activity() {
 
         credit = text(11f, 400, null).apply { text = "© OpenStreetMap"; skin += { p -> setTextColor(Color.parseColor(p.soft)) } }
         root.addView(credit, lp(WRAP, WRAP, Gravity.BOTTOM or Gravity.START))
-        pill = text(16f, 600, null).apply { visibility = View.GONE; setTextColor(-1); background = round(0xF01B2430.toInt(), 22); setPadding(dp(18), dp(12), dp(18), dp(12)); elevation = dp(7).toFloat(); gravity = Gravity.CENTER; maxWidth = dp(320) }
+        pill = text(16f, 600, null).apply { visibility = View.GONE; setTextColor(-1); background = round(0xF01B2430.toInt(), 22); setPadding(dp(18), dp(12), dp(18), dp(12)); elevation = dp(16).toFloat(); gravity = Gravity.CENTER; maxWidth = dp(320) }
         root.addView(pill, lp(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
         root.addView(searchBar, lp(MATCH, dp(54), Gravity.TOP))
         resultsWrap.elevation = dp(9).toFloat(); searchBar.elevation = dp(10).toFloat()

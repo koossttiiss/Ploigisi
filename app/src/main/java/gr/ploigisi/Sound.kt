@@ -104,7 +104,7 @@ class Finder(private val src: Source) {
     private fun km(a: Double, b: Double, c: Double, d: Double) = Geo.dist(a, b, c, d) / 1000
     private fun pull(x: Item, la: Double, lo: Double): Double { val q = abs(x.lat - la) + abs(x.lon - lo); return x.score - if (x.score < 60) min(48.0, q * 70) else min(25.0, q * 12) }
 
-    private class Anchor(val lat: Double, val lon: Double, val alike: Double, val score: Int, val km: Double)
+    private class Anchor(val lat: Double, val lon: Double, val alike: Double, val score: Int, val km: Double, val code: Boolean = false)
     private fun anchor(ws: List<String>, cut: Double, la: Double, lo: Double): Anchor? {
         val s = scan(Sound.of(ws.joinToString(" ")), 60, cut).toMap(); if (s.isEmpty()) return null
         return src.named(s.keys.toList()).filter { it.second.kind in towns }.maxByOrNull { (p, x) -> s[p]!! + pull(x, la, lo) * .25 }?.let { (p, x) -> Anchor(x.lat, x.lon, s[p]!!, x.score, if (x.score >= 90) 6.0 else 1.5) }
@@ -133,7 +133,7 @@ class Finder(private val src: Source) {
             if (ws.isEmpty()) continue
             val c = cut(ws); val h = c.name; val num = c.num
             val city = if (h.size > 1 && h.any { centre(it) }) h.filterNot { centre(it) || it in lead } else null
-            var anc = c.code?.let { src.post(it) }?.let { Anchor(it[0], it[1], 100.0, 0, 1.5) }
+            var anc = c.code?.let { src.post(it) }?.let { Anchor(it[0], it[1], 100.0, 0, 1.0, true) }
             val rest = c.tail.filterNot { centre(it) || it in lead }
             if (anc == null && rest.isNotEmpty()) anc = anchor(rest, 66.0, la, lo)
             class Try(val name: List<String>, val anc: Anchor?, val mode: Int)
@@ -154,7 +154,7 @@ class Finder(private val src: Source) {
                     val a = t.anc
                     if (a != null) {
                         val near = max(0.0, 1 - max(0.0, km(x.lat, x.lon, a.lat, a.lon) - a.km) / 6)
-                        if (t.mode == 1) { if (near <= 0 || (x.kind in towns && x.score > a.score)) continue; v = (v * p.length + a.alike * 6) / (p.length + 6) + 4 * near } else v += 14 * near - 6
+                        if (t.mode == 1) { if (near <= 0 || (x.kind in towns && x.score > a.score)) continue; v = (v * p.length + a.alike * 6) / (p.length + 6) + 4 * near } else v += if (a.code) 30 * near - 12 else 14 * near - 6
                     } else if (t.mode == 2) v += 6
                     put(x, v + pull(x, la, lo) * .2 - if (late) 4 else 0, raw, num)
                 }
@@ -176,6 +176,9 @@ class Finder(private val src: Source) {
         val a = out.firstOrNull(); val b = out.firstOrNull { it.item.name != a?.item?.name }
         // Spelled exactly as said, or clearly ahead of the next name.
         val exact = a != null && a.alike >= 99 && Sound.words(heard).filterNot { it in lead || isNum(it) }.joinToString(" ").startsWith(Sound.words(a.item.name).joinToString(" ")) && (b == null || a.value - b.value >= 3)
+        // A postal code with no such street close to it: better ask.
+        val code = cut(short).code?.let { src.post(it) }
+        if (a != null && code != null && km(a.lat, a.lon, code[0], code[1]) > 1.6) return Result(out, false)
         return Result(out, a != null && (exact || a.alike >= 84 && (b == null || a.value - b.value >= 5)))
     }
 
