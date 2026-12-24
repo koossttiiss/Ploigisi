@@ -65,11 +65,10 @@ class MainActivity : Activity() {
     private lateinit var banner: LinearLayout; private lateinit var turn: TurnView; private lateinit var bDist: TextView; private lateinit var bText: TextView
     private lateinit var bar: LinearLayout; private lateinit var nTime: TextView; private lateinit var nInfo: TextView
     private lateinit var speed: LinearLayout; private lateinit var speedNum: TextView
-    private lateinit var side: LinearLayout; private lateinit var locBtn: ImageView; private lateinit var muteBtn: ImageView; private lateinit var gearBtn: ImageView; private lateinit var gearTop: ImageView; private lateinit var vPick: LinearLayout
+    private lateinit var side: LinearLayout; private lateinit var locBtn: ImageView; private lateinit var muteBtn: ImageView; private lateinit var gearBtn: ImageView; private lateinit var gearTop: ImageView
     private lateinit var page: LinearLayout; private lateinit var pageWrap: ScrollView; private var pageKind = 0 // 0 closed, 1 settings, 2 name for a place
-    private lateinit var micBtn: ImageView; private lateinit var contBtn: TextView
-    private lateinit var updCard: LinearLayout; private lateinit var voiceCard: LinearLayout; private lateinit var vTitle: TextView; private lateinit var vHint: TextView; private lateinit var vYes: TextView; private lateinit var vNo: TextView
-    private val voice by lazy { Voice(this) }
+    private lateinit var contBtn: TextView
+    private lateinit var updCard: LinearLayout
     private lateinit var pill: TextView; private lateinit var credit: TextView
 
     private val faces = HashMap<Int, Typeface>()
@@ -128,7 +127,6 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(code: Int, p: Array<out String>, g: IntArray) {
-        if (code == 3) { if (g.firstOrNull() == PackageManager.PERMISSION_GRANTED) speakNow() else note("Δώσε άδεια για το μικρόφωνο"); return }
         Nav.listen(); refresh() }
 
     // ---- building the screen ----
@@ -161,7 +159,7 @@ class MainActivity : Activity() {
         searchBar = row().apply { setPadding(dp(4), 0, dp(4), 0) }; panel(searchBar, 27)
         leadBtn = iconBtn("Αναζήτηση") { if (resultsWrap.visibility == View.VISIBLE) closeSearch() else openSearch() }
         gearTop = iconBtn("Ρυθμίσεις") { openSettings() }
-        endBtn = iconBtn("Φωνητική αναζήτηση") { if (query.text.isNotEmpty()) { query.setText(""); clearPlace(); openSearch() } else speakNow() }
+        endBtn = iconBtn("Καθαρισμός") { query.setText(""); clearPlace(); openSearch() }
         query = EditText(this).apply {
             background = null; hint = "Πού πάμε;"; textSize = 17f; typeface = font(500); isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; setPadding(dp(4), 0, dp(4), 0); id = View.generateViewId()
@@ -220,8 +218,7 @@ class MainActivity : Activity() {
         gearBtn = sideBtn("Ρυθμίσεις") { openSettings() }
         muteBtn = sideBtn("Φωνή") { Nav.store.mute = !Nav.store.mute; if (Nav.store.mute) Nav.hush(); applySkin() }
         locBtn = sideBtn("Η θέση μου") { follow = true; if (Nav.loc == null) note("Περιμένω σήμα GPS") ; if (!Nav.active) Nav.loc?.let { toMe() }; refresh() }
-        micBtn = iconBtn("Φωνητική εντολή") { speakNow() }.apply { background = round(0xFF1D63E0.toInt(), 36); elevation = dp(6).toFloat(); setImageDrawable(Icon(Paths.MIC, -1, dp(34))); visibility = View.GONE }
-        side.gravity = Gravity.END; side.addView(micBtn, LinearLayout.LayoutParams(dp(72), dp(72)).apply { topMargin = dp(14) })
+        side.gravity = Gravity.END
         side.clipToPadding = false; side.clipChildren = false
         skin += { p ->
             gearBtn.setImageDrawable(Icon(Paths.GEAR, p.ink, dp(26)))
@@ -231,15 +228,6 @@ class MainActivity : Activity() {
         root.addView(side, lp(WRAP, WRAP, Gravity.BOTTOM or Gravity.END))
 
         updCard = bottomCard(8); root.addView(updCard, lp(MATCH, WRAP, Gravity.BOTTOM))
-        voiceCard = bottomCard(12)
-        vTitle = text(24f, 700) { it.ink }.apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }; vHint = text(17f, 400) { it.soft2 }.apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
-        val vMic = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER; background = round(0xFF1D63E0.toInt(), 28); setImageDrawable(Icon(Paths.MIC, -1, dp(28))) }
-        voiceCard.addView(row().apply { addView(vMic, LinearLayout.LayoutParams(dp(56), dp(56))); addView(col().apply { addView(vTitle); addView(vHint, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) }) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(16) }) })
-        // Up to three guesses, big enough to press in the car.
-        vPick = col().apply { visibility = View.GONE }; voiceCard.addView(vPick, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
-        vYes = button("Ναι", { 0xFF1D63E0.toInt() }, { -1 }, 56, 19f) { answer(true) }; vNo = button("Όχι", { it.chip }, { it.ink }, 56, 19f) { answer(false) }
-        voiceCard.addView(row().apply { addView(vYes, LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(10) }); addView(vNo, LinearLayout.LayoutParams(0, dp(56), 1f)) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(18) })
-        root.addView(voiceCard, lp(MATCH, WRAP, Gravity.BOTTOM))
 
         credit = text(11f, 400, null).apply { text = "© OpenStreetMap"; skin += { p -> setTextColor(Color.parseColor(p.soft)) } }
         root.addView(credit, lp(WRAP, WRAP, Gravity.BOTTOM or Gravity.START))
@@ -256,7 +244,7 @@ class MainActivity : Activity() {
             place(i.getInsets(WindowInsetsCompat.Type.ime()).bottom); i
         }
         root.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) main.post { place(0) } }
-        for (v in listOf<View>(sheet, bar, updCard, voiceCard)) v.addOnLayoutChangeListener { _, _, t, _, bt, _, ot, _, ob -> if (bt - t != ob - ot) main.post { lift() } }
+        for (v in listOf<View>(sheet, bar, updCard)) v.addOnLayoutChangeListener { _, _, t, _, bt, _, ot, _, ob -> if (bt - t != ob - ot) main.post { lift() } }
         mapView.defaultFocusHighlightEnabled = false; root.defaultFocusHighlightEnabled = false
         place(0); applySkin(); showTolls(); ViewCompat.requestApplyInsets(root)
     }
@@ -268,7 +256,7 @@ class MainActivity : Activity() {
         set(searchBar) { width = w; setMargins(dp(16), insTop + dp(10), dp(16), 0) }
         set(banner) { width = w; setMargins(dp(12), insTop + dp(8), dp(12), 0) }
         set(sheet) { width = w; gravity = Gravity.BOTTOM or Gravity.START }; set(bar) { width = w; gravity = Gravity.BOTTOM or Gravity.START }
-        for (v in listOf(updCard, voiceCard)) { set(v) { width = w; gravity = Gravity.BOTTOM or Gravity.START }; v.setPadding(dp(20), dp(22), dp(20), dp(18) + insBottom) }
+        for (v in listOf(updCard)) { set(v) { width = w; gravity = Gravity.BOTTOM or Gravity.START }; v.setPadding(dp(20), dp(22), dp(20), dp(18) + insBottom) }
         sheet.setPadding(dp(20), dp(22), dp(20), dp(18) + insBottom); bar.setPadding(dp(20), dp(18), dp(20), dp(18) + insBottom)
         resultsWrap.setPadding(0, insTop + dp(72), 0, max(ime, insBottom)); pageWrap.setPadding(0, insTop, 0, max(ime, insBottom)); set(pill) { topMargin = insTop + dp(150) }
         lift()
@@ -276,7 +264,7 @@ class MainActivity : Activity() {
 
     private fun lift() {
         val wide = root.width > root.height && root.width > dp(600)
-        val h = listOf(sheet, bar, updCard, voiceCard).filter { it.visibility == View.VISIBLE }.maxOfOrNull { it.height } ?: insBottom
+        val h = listOf(sheet, bar, updCard).filter { it.visibility == View.VISIBLE }.maxOfOrNull { it.height } ?: insBottom
         for ((v, m) in listOf(side to 20, speed to 20, credit to 6)) {
             val p = v.layoutParams as FrameLayout.LayoutParams
             p.bottomMargin = (if (wide && v === side) insBottom else h) + dp(m); p.leftMargin = dp(16); p.rightMargin = dp(16)
@@ -349,7 +337,6 @@ class MainActivity : Activity() {
         searchBar.visibility = if (on) View.GONE else View.VISIBLE
         if (on) { sheet.visibility = View.GONE; resultsWrap.visibility = View.GONE }
         muteBtn.visibility = if (on) View.VISIBLE else View.GONE; gearBtn.visibility = muteBtn.visibility
-        micBtn.visibility = if (on && micThere) View.VISIBLE else View.GONE
         contBtn.visibility = if (on && Nav.arrived && Nav.after != null) View.VISIBLE else View.GONE
         showUpdate()
         locBtn.setImageDrawable(Icon(Paths.ARROW, if (follow) 0xFF1D63E0.toInt() else pal.ink, dp(26), follow))
@@ -451,19 +438,17 @@ class MainActivity : Activity() {
         val open = resultsWrapOpen()
         leadBtn.setImageDrawable(Icon(if (open) Paths.BACK else Paths.SEARCH, pal.soft2, dp(22))); leadBtn.contentDescription = if (open) "Πίσω" else "Αναζήτηση"
         val has = query.text.isNotEmpty(); gearTop.visibility = if (open || has) View.GONE else View.VISIBLE
-        endBtn.setImageDrawable(Icon(if (has) Paths.CLOSE else Paths.MIC, if (has) pal.soft2 else 0xFF1D63E0.toInt(), dp(22))); endBtn.contentDescription = if (has) "Καθαρισμός" else "Φωνητική αναζήτηση"
-        if (!has && !micThere) endBtn.visibility = View.INVISIBLE else endBtn.visibility = View.VISIBLE
+        endBtn.setImageDrawable(Icon(Paths.CLOSE, pal.soft2, dp(22))); endBtn.visibility = if (has) View.VISIBLE else View.GONE
     }
     private fun resultsWrapOpen() = this::resultsWrap.isInitialized && resultsWrap.visibility == View.VISIBLE
-    private val micThere get() = voice.there || Speech.current(this) != null || SpeechPack.state != State.IDLE
 
     // ---- newer maps ----
     private fun bottomCard(e: Int) = col().apply { visibility = View.GONE; isClickable = true; elevation = dp(e).toFloat(); skin += { p -> background = GradientDrawable().apply { setColor(p.panel); val r = dp(26).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) } } }
     private fun hookUpdates() {
         Updates.init(this)
-        SpeechPack.init(this)
-        for (p in listOf(Updates, SpeechPack)) { p.onChange = { showUpdate(); paintPacks(); if (p === SpeechPack) paintEnds() }; p.onNote = { note(it, 5000) } }
-        SpeechPack.onInstalled = { Speech.warm(this); paintPacks() }
+        // Version 3 could fetch a speech engine of almost 1 GB; it is no longer used.
+        lookups.execute { (noBackupFilesDir.listFiles { f -> f.name.startsWith("speech") }?.toList().orEmpty() + java.io.File(getExternalFilesDir(null), "speech")).forEach { it.deleteRecursively() } }
+        Updates.onChange = { showUpdate(); paintPacks() }; Updates.onNote = { note(it, 5000) }
         Updates.onInstalled = {
             lookups.execute { val o = search; try { search = Search(this) } catch (e: Throwable) { Log.e("Ploigisi", "search", e) }; try { o?.close() } catch (_: Exception) {} }
             Nav.work.execute {
@@ -472,9 +457,8 @@ class MainActivity : Activity() {
             }
             paintPacks()
         }
-        Nav.onGuide = { if (voice.on) shutVoice() }
         main.postDelayed({ if (started && !Nav.active) Updates.check(false) }, 4000)
-        batteryTick.run(); if (Speech.current(this) != null) Speech.warm(this)
+        batteryTick.run()
     }
     private var updKey = ""
     private var updBar: ProgressBar? = null; private var updLeft: TextView? = null; private var updRight: TextView? = null
@@ -484,8 +468,8 @@ class MainActivity : Activity() {
 
     private fun showUpdate() {
         if (!this::pill.isInitialized) return
-        val u = if (Updates.state in busyStates && !Updates.hidden) Updates else SpeechPack; val st = u.state
-        val on = !u.hidden && pageKind == 0 && !Nav.active && place == null && !resultsWrapOpen() && voiceCard.visibility != View.VISIBLE && st in busyStates
+        val u = Updates; val st = u.state
+        val on = !u.hidden && pageKind == 0 && !Nav.active && place == null && !resultsWrapOpen() && st in busyStates
         val was = updCard.visibility
         updCard.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
@@ -504,7 +488,7 @@ class MainActivity : Activity() {
         updCard.removeAllViews(); val m = u.maps; val maps = u === Updates
         if (st == State.AVAILABLE) {
             updCard.addView(row().apply {
-                addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER; background = round(pal.chip, 24); setImageDrawable(Icon(if (maps) Paths.MAP else Paths.MIC, 0xFF1D63E0.toInt(), dp(26))) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER; background = round(pal.chip, 24); setImageDrawable(Icon(Paths.MAP, 0xFF1D63E0.toInt(), dp(26))) }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 addView(plain(if (maps) "Υπάρχει νέος χάρτης" else "Φωνή χωρίς ίντερνετ", 23f, 700, pal.ink), LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(14) }) })
             updCard.addView(plain("${if (maps) "Ελλάδα, ${Maps.label(m?.id)}. Περίπου" else "Θα σε καταλαβαίνει και χωρίς δίκτυο. Περίπου"} ${((m?.bytes ?: 0) + 5_000_000) / 10_000_000 * 10} MB, κατεβαίνει μόνο με Wi‑Fi.", 16f, 400, pal.soft2), gap(12))
             updCard.addView(row().apply { addView(act(if (maps) "Ενημέρωση" else "Λήψη", true) { u.start() }, LinearLayout.LayoutParams(0, dp(52), 1f)); addView(act("Αργότερα", false) { u.later() }, LinearLayout.LayoutParams(WRAP, dp(52)).apply { leftMargin = dp(10) }) }, gap(18))
@@ -524,7 +508,7 @@ class MainActivity : Activity() {
     // ---- settings, and names for saved places ----
     private var packPaint: (() -> Unit)? = null
     private fun paintPacks() { if (pageKind == 1) packPaint?.invoke() }
-    private fun openPage(k: Int) { if (resultsWrapOpen()) closeSearch(); if (voiceCard.visibility == View.VISIBLE) shutVoice(); pageKind = k; pageWrap.visibility = View.VISIBLE; pageWrap.scrollTo(0, 0); showUpdate() }
+    private fun openPage(k: Int) { if (resultsWrapOpen()) closeSearch(); pageKind = k; pageWrap.visibility = View.VISIBLE; pageWrap.scrollTo(0, 0); showUpdate() }
     private fun closePage() { pageKind = 0; packPaint = null; hideKeys(); page.clearFocus(); pageWrap.visibility = View.GONE; page.removeAllViews(); showUpdate(); status() }
     private val pageBg get() = if (night) 0xFF12181F.toInt() else 0xFFF1F4F9.toInt()
     private fun pageHead(t: String) {
@@ -558,18 +542,13 @@ class MainActivity : Activity() {
     private fun openSettings() { openPage(1); drawSettings() }
     private fun drawSettings() {
         val st = Nav.store; val y = pageWrap.scrollY; pageHead("Ρυθμίσεις")
-        val g1 = group("Χάρτες και φωνή")
+        val g1 = group("Χάρτες")
         val mb = small("Ενημέρωση", true) { when (Updates.state) { State.AVAILABLE -> Updates.start(); State.LOADING -> Updates.cancel(); else -> Updates.check(true) } }
         val mi = line(g1, "Χάρτης Ελλάδας", " ", mb)
-        val sb = small("Λήψη", false) { when { SpeechPack.state == State.LOADING -> SpeechPack.cancel(); SpeechPack.state == State.AVAILABLE -> SpeechPack.start(); Speech.current(this) != null -> { Speech.remove(this); main.postDelayed({ if (pageKind == 1) drawSettings() }, 400) }; else -> SpeechPack.check(true, true) } }
-        val si = line(g1, "Φωνή χωρίς ίντερνετ", " ", sb)
         packPaint = {
             fun left(p: Pack) = if (p.waiting) "Περιμένει Wi‑Fi" else "Κατεβαίνει, ${p.done * 100 / max(1L, p.maps?.bytes ?: 1L)}%"
             mi.text = when (Updates.state) { State.LOADING -> left(Updates); State.INSTALLING -> "Ετοιμάζεται, ${Updates.percent}%"; State.AVAILABLE -> "Υπάρχει νέος: ${Maps.label(Updates.maps?.id)}"; else -> Maps.label(Data.current(this)) }
             mb.text = when (Updates.state) { State.CHECKING -> "Ψάχνω…"; State.AVAILABLE -> "Λήψη"; State.LOADING -> "Ακύρωση"; State.INSTALLING -> "Περίμενε"; else -> "Ενημέρωση" }
-            val have = Speech.current(this) != null
-            si.text = when (SpeechPack.state) { State.LOADING -> left(SpeechPack); State.INSTALLING -> "Ετοιμάζεται, ${SpeechPack.percent}%"; else -> if (have) "Έτοιμη" else "470 MB, μία φορά με Wi‑Fi" }
-            sb.text = when (SpeechPack.state) { State.CHECKING -> "Ψάχνω…"; State.LOADING -> "Ακύρωση"; State.INSTALLING -> "Περίμενε"; else -> if (have) "Διαγραφή" else "Λήψη" }
         }
         packPaint?.invoke()
         val g2 = group("Εμφάνιση")
@@ -580,7 +559,7 @@ class MainActivity : Activity() {
         val g4 = group("Οικονομία μπαταρίας")
         choice(g4, listOf("Ποτέ", "Αυτόματα", "Πάντα"), st.saver) { st.saver = it; battery(); drawSettings() }
         g4.addView(plain(when (st.saver) { 0 -> "Ομαλή κίνηση του χάρτη μέχρι τέλους."; 2 -> "Ο χάρτης κινείται πιο αραιά και καίει λιγότερο."; else -> "Ανάβει μόνη της κάτω από 20%, όταν δεν φορτίζει." }, 14f, 400, pal.soft2), LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(18), dp(4), dp(18), dp(10)) })
-        page.addView(plain("My Maps, έκδοση ${BuildConfig.VERSION_NAME}\nΧάρτες © OpenStreetMap. Φωνή: NVIDIA Parakeet, CC BY 4.0", 13f, 400, pal.soft2).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(24), dp(18), dp(24), dp(24)) })
+        page.addView(plain("My Maps, έκδοση ${BuildConfig.VERSION_NAME}\nΧάρτες © OpenStreetMap", 13f, 400, pal.soft2).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(24), dp(18), dp(24), dp(24)) })
         pageWrap.post { pageWrap.scrollTo(0, y) }
     }
 
@@ -613,136 +592,16 @@ class MainActivity : Activity() {
         note("Διαγράφηκε. Πάτα εδώ για αναίρεση.", 6000) { Nav.store.keep(s, r); showSaved(); if (resultsWrapOpen()) showStart(); note("Επανήλθε") }
     }
 
-    // ---- voice ----
-    private var bySpeech = false                 // the next route is read out and asks yes or no
-    private var onYes: (() -> Unit)? = null
-    private var turnNo = 0                       // each listen or question gets a number, so late answers are dropped
-    private var own = false                      // heard by our own engine, so names are matched by sound
-    private var again = 0                        // how many times a question was not understood
-    private var picks: List<Place> = emptyList() // guesses on the screen, to choose from
-    private var fake = false                     // test builds feed text in place of the microphone
-    private var options: List<Place> = emptyList(); private var optionsFor = ""
-
-    private fun speakNow() {
-        if (!fake) {
-            if (Speech.current(this) == null && !voice.there) { note("Κατέβασε τη φωνή από το γρανάζι, μία φορά με Wi‑Fi.", 6000) { openSettings() }; return }
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 3); return }
-        }
-        if (resultsWrapOpen()) closeSearch()
-        Nav.hush(); onYes = null; picks = emptyList(); vPick.visibility = View.GONE; again = 0
-        card("Σε ακούω", if (Nav.active) "Πες π.χ. «βρες βενζινάδικο»" else if (plan != null) "Πες «πάμε» ή άλλον προορισμό" else "Πες π.χ. «πήγαινέ με στη Σάνη»", false); hear()
-    }
-    private fun card(t: String, h: String, ask: Boolean) {
-        vPick.visibility = View.GONE
-        vTitle.text = t; vHint.text = h; vYes.visibility = if (ask) View.VISIBLE else View.GONE; vNo.text = if (ask) "Όχι" else "Ακύρωση"
-        voiceCard.visibility = View.VISIBLE; if (sheet.visibility == View.VISIBLE) sheet.visibility = View.INVISIBLE; showUpdate(); main.post { lift() }
-    }
-    private fun shutVoice() { if (!this::pill.isInitialized) return; turnNo++; voice.stop(); Speech.stop(); onYes = null; picks = emptyList(); vPick.visibility = View.GONE; bySpeech = false; voiceCard.visibility = View.GONE; if (sheet.visibility == View.INVISIBLE) sheet.visibility = View.VISIBLE; showUpdate(); main.post { lift() } }
-    private fun hear() {
-        val n = ++turnNo; val asked = onYes != null
-        if (fake) return
-        if (Speech.current(this) != null || feed != null) {
-            own = true; Speech.listen(this, feed, { if (n == turnNo && !asked && picks.isEmpty()) vHint.text = "Μια στιγμή…" }) { t, e -> if (n == turnNo) heard(if (t.isEmpty()) emptyList() else listOf(t), e) }; feed = null; return
-        }
-        own = false
-        voice.listen({ if (n == turnNo && !asked) vHint.text = it }) { l, e -> if (n == turnNo) heard(l, e) }
-    }
-    private fun heard(alts: List<String>, err: String?) {
-        Log.i("Ploigisi", "HEARD $alts $err")
-        val asked = onYes != null
-        if (picks.isNotEmpty()) { pickSpoken(alts); return }
-        if (alts.isEmpty()) { if (asked) { vHint.text = "Πάτα Ναι ή Όχι" } else { shutVoice(); note(err ?: "Δεν σε άκουσα", 5000) }; return }
-        // "Go" with a route already on the screen starts it.
-        val ready = !asked && !Nav.active && plan != null && place != null
-        val asks = alts.mapNotNull { Phrase.read(it, asked || ready) }
-        if (ready && asks.firstOrNull() is Ask.Yes) { shutVoice(); go(false); return }
-        // A noise is not a new destination: while a question waits, only a clear answer or a clear request counts.
-        if (asked && asks.firstOrNull() is Ask.Go && !Phrase.request(alts[0])) { if (again++ < 1) { vHint.text = "Πες «ναι» ή «όχι»"; hear() } else vHint.text = "Πάτα Ναι ή Όχι"; return }
-        when (val a = asks.firstOrNull()) {
-            null -> if (asked && again++ < 1) { vHint.text = "Πες «ναι» ή «όχι»"; hear() } else if (asked) vHint.text = "Πάτα Ναι ή Όχι" else { shutVoice(); note("Δεν κατάλαβα. Δοκίμασε ξανά.") }
-            is Ask.Yes -> answer(true)
-            is Ask.No -> if (asked) answer(false) else shutVoice()
-            is Ask.Stop -> { shutVoice(); if (Nav.active) end() }
-            else -> { onYes = null; seek(a, asks.filterIsInstance<Ask.Go>()) }
-        }
-    }
-    private fun answer(yes: Boolean) {
-        val f = onYes; val asked = f != null || picks.isNotEmpty(); Nav.hush(); shutVoice()
-        if (yes) { f?.invoke(); return }
-        // "No" outside a drive shows the other places that matched, to pick by hand.
-        if (asked && !Nav.active) { clearPlace(); if (options.size > 1) { resultsWrap.visibility = View.VISIBLE; query.setText(if (own) "" else optionsFor); main.removeCallbacks(lookup); lookSeq++; showList(options, ""); paintEnds() } else query.setText("") }
-    }
-    private fun seek(a: Ask, more: List<Ask.Go>) {
-        val n = ++turnNo; val (la, lo) = centre(); val head = Nav.bearing; val driving = Nav.active
-        vTitle.text = "Ψάχνω"; vHint.text = if (a is Ask.Near) a.kind else (a as Ask.Go).words
-        lookups.execute {
-            var word = ""; var l: List<Place> = emptyList(); var sure = true
-            try {
-                if (a is Ask.Near) {
-                    word = a.kind; l = search?.nearby(a.kind, la, lo) ?: emptyList()
-                    // On the move, a place ahead beats a slightly closer one behind.
-                    if (driving && l.isNotEmpty()) { val near = Geo.dist(la, lo, l[0].lat, l[0].lon); l.firstOrNull { abs(Geo.turn(head, Geo.bearing(la, lo, it.lat, it.lon))) < 70 && Geo.dist(la, lo, it.lat, it.lon) < near * 2 + 3000 }?.let { b -> l = listOf(b) + l.filter { it !== b } } }
-                } else {
-                    // The person's own names come first: "σπίτι", "στη γιαγιά".
-                    for (g in more) { word = g.words; Nav.store.called(g.raw)?.let { l = listOf(it) }; if (l.isNotEmpty()) break }
-                    val gap = if (l.isEmpty()) more.firstNotNullOfOrNull { Nav.store.missing(it.raw) } else null
-                    if (gap != null) { main.post { if (n == turnNo) { shutVoice(); note("Αποθήκευσε πρώτα έναν προορισμό με το όνομα «$gap».", 6000); Nav.say("Δεν έχεις αποθηκεύσει ακόμα το μέρος αυτό", true, false) } }; return@execute }
-                    if (l.isEmpty() && !own) for (g in more) { word = g.words; l = search?.find(g.words, la, lo) ?: emptyList(); if (l.isNotEmpty()) break }
-                    if (l.isEmpty()) more.firstOrNull()?.let { g -> word = g.words; val t = SystemClock.uptimeMillis(); search?.heard(g.raw, la, lo)?.let { h -> l = h.places; sure = h.sure }; Log.i("Ploigisi", "MATCH $sure ${SystemClock.uptimeMillis() - t}ms ${l.take(3).map { it.name + ", " + it.info }}") }
-                }
-            } catch (e: Exception) { Log.e("Ploigisi", "seek", e) }
-            main.post { if (n == turnNo) found(l, word, a is Ask.Near, sure) }
-        }
-    }
-    /** Not sure what was said: up to three guesses, to press or to answer with "το πρώτο". */
-    private fun offer(l: List<Place>) {
-        picks = l.take(3); val n = ++turnNo; card("Ποιο εννοείς;", "Πάτα ή πες «το πρώτο», «το δεύτερο»", false); vNo.text = "Κανένα"
-        vPick.removeAllViews(); vPick.visibility = View.VISIBLE
-        picks.forEachIndexed { i, p -> vPick.addView(row().apply { minimumHeight = dp(64); setPadding(dp(16), dp(8), dp(16), dp(8)); background = ripple(round(pal.chip, 20), 20); setOnClickListener { take(p) }; contentDescription = p.name
-            addView(plain("${i + 1}", 20f, 700, if (night) 0xFF6EA0FF.toInt() else 0xFF1D63E0.toInt()), LinearLayout.LayoutParams(dp(28), WRAP))
-            addView(col().apply { addView(plain(p.name, 18f, 600, pal.ink).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }); addView(plain(p.info, 14f, 400, pal.soft2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }) }, LinearLayout.LayoutParams(0, WRAP, 1f)) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) }) }
-        Nav.say("Ποιο εννοείς; ${picks[0].aloud};", true, false) { if (n == turnNo && picks.isNotEmpty()) hear() }
-    }
-    private fun take(p: Place) { val all = options; picks = emptyList(); vPick.visibility = View.GONE; Nav.hush(); voice.stop(); Speech.stop(); found(listOf(p) + all.filter { it !== p }, optionsFor, false, true) }
-    private fun pickSpoken(alts: List<String>) {
-        val t = alts.firstOrNull() ?: return; val i = Phrase.which(t)
-        if (i != null && i < picks.size) { take(picks[i]); return }
-        when (Phrase.read(t, true)) { is Ask.Yes -> take(picks[0]); is Ask.No -> answer(false); else -> if (Phrase.request(t)) { picks = emptyList(); vPick.visibility = View.GONE; heard(alts, null) } }
-    }
-    private fun found(l: List<Place>, word: String, stop: Boolean, sure: Boolean) {
-        Log.i("Ploigisi", "FOUND $word ${l.size} ${l.firstOrNull()}")
-        val p = l.firstOrNull()
-        if (p == null) { shutVoice(); note("Δεν βρήκα «$word»", 5000); Nav.say("Δεν το βρήκα", true, false); return }
-        options = l; optionsFor = word
-        if (!sure && l.size > 1) { offer(l); return }
-        if (!Nav.active) { bySpeech = true; vTitle.text = p.title; vHint.text = "Υπολογίζω…"; choose(p); return }
-        val n = ++turnNo; vTitle.text = p.title; vHint.text = "Υπολογίζω…"
-        Nav.plan(p, if ((Nav.loc?.speed ?: 0f) > 2) Nav.bearing else null) { r, err ->
-            if (n != turnNo || !Nav.active) return@plan
-            if (r == null) { shutVoice(); note(err ?: ""); return@plan }
-            val then = if (stop) Nav.after ?: Nav.dest else null
-            confirm(p.title, "${Geo.meters(max(30.0, r.length))}, ${Geo.duration(r.time)}", "${p.aloud}, σε ${Geo.spoken(max(30.0, r.length))}. Να πάμε;") { follow = true; Nav.start(r, p, Nav.simulating, then); drawPin(); drawRoute() }
-        }
-    }
-    private fun confirm(name: String, info: String, aloud: String, yes: () -> Unit) {
-        onYes = yes; again = 0; val n = ++turnNo
-        card(name, "${info.trimEnd('.')}. ${if (Nav.active) "Να πάμε;" else "Ξεκινάμε;"}", true)
-        Nav.say(aloud, true, false) { if (n == turnNo && onYes != null) hear() }
-    }
     private fun goOn() {
         val p = Nav.after ?: return; val s = Nav.simulating; note("Υπολογίζω…")
         Nav.plan(p, null) { r, e -> if (r == null) note(e ?: "") else if (Nav.active) { follow = true; Nav.start(r, p, s); drawPin(); drawRoute() } }
     }
 
-    private var feed: FloatArray? = null         // test builds: sound from a file in place of the microphone
-    /** Test builds only: spoken text, recorded sound, the speech engine and an old map edition, given from outside. */
+    /** Test builds only: a missed turn, a tilt and an old map edition, asked for from outside. */
     private fun probe(i: Intent?) {
-        i?.getStringExtra("wav")?.let { t -> i.removeExtra("wav"); val b = java.io.File(filesDir, t).readBytes(); feed = FloatArray((b.size - 44) / 2) { ((b[45 + it * 2].toInt() shl 8) or (b[44 + it * 2].toInt() and 255)) / 32768f }; fake = false; speakNow() }
-        if (i?.getBooleanExtra("getspeech", false) == true) { i.removeExtra("getspeech"); SpeechPack.check(true, true) }
         if (i?.hasExtra("shove") == true) { val up = i.getIntExtra("shove", 0); i.removeExtra("shove"); shove(up * d) }
         if (i?.getBooleanExtra("stray", false) == true) { i.removeExtra("stray"); Nav.stray = true }
         i?.getIntExtra("battery", -1)?.let { v -> if (v >= 0) { i.removeExtra("battery"); Nav.store.saver = v; battery() } }
-        i?.getStringExtra("say")?.let { t -> i.removeExtra("say"); fake = true; own = true; if (voiceCard.visibility != View.VISIBLE) speakNow(); heard(listOf(t), null) }
         if (i?.getBooleanExtra("oldmaps", false) == true) { i.removeExtra("oldmaps"); Data.pretendOld(this); Updates.check(true) }
     }
 
@@ -800,7 +659,7 @@ class MainActivity : Activity() {
         place = p; plan = null; follow = false
         closeSearch(); drawPin(); drawRoute()
         sName.text = p.title; sInfo.text = if (p.tag.isEmpty()) p.info else p.name; sInfo.visibility = if (sInfo.text.isEmpty()) View.GONE else View.VISIBLE
-        sheet.visibility = if (voiceCard.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE; showSaved(); makePlan(); refresh()
+        sheet.visibility = View.VISIBLE; showSaved(); makePlan(); refresh()
         map?.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(p.lat, p.lon)).zoom(15.0).tilt(0.0).bearing(0.0).padding(0.0, 0.0, 0.0, 0.0).build()), 500)
     }
     private fun clearPlace() { place = null; plan = null; planSeq++; sheet.visibility = View.GONE; drawPin(); drawRoute(); refresh() }
@@ -808,17 +667,15 @@ class MainActivity : Activity() {
     private fun showTolls() { tollBtn.text = if (Nav.store.tolls) "Με διόδια" else "Χωρίς διόδια" }
     private fun makePlan() {
         val p = place ?: return
-        val aloud = bySpeech; bySpeech = false
         plan = null; val seq = ++planSeq; sTime.text = "Υπολογίζω…"; sDist.text = ""; enable(false)
         Nav.plan(p, null) { r, err ->
             if (seq != planSeq) return@plan
             plan = r
-            if (r == null) { if (aloud) { shutVoice(); Nav.say(err ?: "", true, false) }; sTime.text = ""; sDist.text = err; sDist.setPadding(0, 0, 0, 0) }
+            if (r == null) { sTime.text = ""; sDist.text = err; sDist.setPadding(0, 0, 0, 0) }
             else {
                 sDist.setPadding(dp(10), 0, 0, 0)
                 sTime.text = Geo.duration(r.time); sDist.text = Geo.meters(max(30.0, r.length)) + (if (r.via.isNotEmpty()) " μέσω ${r.via}" else "") + (if (r.tolls) ", έχει διόδια" else "")
                 Log.i("Ploigisi", "ROUTE ${r.length.toInt()}m ${r.time.toInt()}s via ${r.via}"); r.steps.forEach { s -> Log.i("Ploigisi", "STEP ${s.type} ${s.text}") }
-                if (aloud) confirm(p.title, "${if (p.tag.isEmpty() && p.info.contains(" · ")) p.info.substringAfterLast(" · ") + ". " else ""}${Geo.duration(r.time)}, ${Geo.meters(max(30.0, r.length))}", "Ξεκινάμε για ${p.aloud};") { go(false) }
                 enable(true); drawRoute(); main.postDelayed({ if (plan === r) fit(r) }, 60)
             }
         }
@@ -850,7 +707,7 @@ class MainActivity : Activity() {
     private fun end() { Nav.stop(); glide?.cancel(); follow = true; clearPlace(); query.setText(""); toMe(); pickTheme() }
 
     private fun back() {
-        when { !this::pill.isInitialized -> moveTaskToBack(true); pageKind != 0 -> closePage(); voiceCard.visibility == View.VISIBLE -> shutVoice(); resultsWrapOpen() -> closeSearch(); Nav.active -> moveTaskToBack(true); place != null -> { query.setText(""); clearPlace(); follow = true; toMe() }; else -> moveTaskToBack(true) }
+        when { !this::pill.isInitialized -> moveTaskToBack(true); pageKind != 0 -> closePage(); resultsWrapOpen() -> closeSearch(); Nav.active -> moveTaskToBack(true); place != null -> { query.setText(""); clearPlace(); follow = true; toMe() }; else -> moveTaskToBack(true) }
     }
     @Deprecated("") override fun onBackPressed() = back()
 
@@ -872,9 +729,8 @@ class MainActivity : Activity() {
     override fun onStart() { super.onStart(); started = true; if (this::pill.isInitialized) { mapView.onStart(); Nav.onChange = { refresh() }; hookUpdates(); Nav.listen(); pickTheme(); refresh() } }
     override fun onResume() { super.onResume(); resumed = true; if (this::pill.isInitialized) { mapView.onResume(); refresh() } }
     override fun onPause() { resumed = false; if (this::pill.isInitialized) mapView.onPause(); super.onPause() }
-    override fun onStop() { started = false; if (this::pill.isInitialized) { mapView.onStop(); shutVoice(); Nav.onGuide = null; Nav.onChange = null; for (p in listOf(Updates, SpeechPack)) { p.onChange = null; p.onNote = null }; Nav.unlisten(); main.removeCallbacks(statusTick) }; super.onStop() }
-    override fun onTrimMemory(l: Int) { super.onTrimMemory(l); if (l == TRIM_MEMORY_RUNNING_CRITICAL || l >= TRIM_MEMORY_BACKGROUND) Speech.free() }
-    override fun onLowMemory() { super.onLowMemory(); Speech.free(); if (this::pill.isInitialized) mapView.onLowMemory() }
+    override fun onStop() { started = false; if (this::pill.isInitialized) { mapView.onStop(); Nav.onChange = null; Updates.onChange = null; Updates.onNote = null; Nav.unlisten(); main.removeCallbacks(statusTick) }; super.onStop() }
+    override fun onLowMemory() { super.onLowMemory(); if (this::pill.isInitialized) mapView.onLowMemory() }
     override fun onDestroy() { if (this::pill.isInitialized) mapView.onDestroy(); super.onDestroy() }
     override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); if (this::pill.isInitialized) root.post { ViewCompat.requestApplyInsets(root); place(0) } }
 }

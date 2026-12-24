@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- Internet is used only by Updates.kt, to fetch newer maps. Everything else works without it. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -12,7 +11,6 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
-        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
     <application android:label="My Maps" android:icon="@mipmap/ic_launcher" android:theme="@style/App"
         android:allowBackup="true" android:hardwareAccelerated="true" android:largeHeap="true">

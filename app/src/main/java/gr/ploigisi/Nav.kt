@@ -81,13 +81,10 @@ object Nav : LocationListener {
     private val waiting = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
     private var serial = 0
     private fun finished(id: String?) { waiting.remove(id ?: return)?.let { main.post(it) } }
-    /** Called just before road guidance is spoken, so that an open microphone can give way. */
-    var onGuide: (() -> Unit)? = null
 
     /** [guide] is road guidance, silenced by the mute button. [done] runs when the phrase has been heard, or at once if it can't be. */
     fun say(t: String, flush: Boolean = false, guide: Boolean = true, done: (() -> Unit)? = null) {
         Log.i("Ploigisi", "SAY $t")
-        if (guide && !store.mute) onGuide?.invoke()
         if (t.isBlank() || store.mute || voiceOk != true) { done?.let { main.post(it) }; return }
         val id = "n${serial++}"; if (done != null) waiting[id] = done
         focus?.let { ctx.getSystemService(AudioManager::class.java).requestAudioFocus(it) }

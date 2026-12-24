@@ -17,9 +17,8 @@ import java.util.concurrent.Executors
 
 enum class State { IDLE, CHECKING, AVAILABLE, LOADING, INSTALLING }
 
-/** What can be fetched: newer maps, and once the speech engine. */
+/** What can be fetched: newer maps. */
 val Updates = Pack("maps", "maps.json", "νέος χάρτης", "Ο νέος χάρτης δεν μπήκε. Συνεχίζεις με τον παλιό.", { "Ο χάρτης ενημερώθηκε: ${Maps.label(it.id)}." }, { Data.current(it) }, { c, m, f, p -> Data.apply(c, m, f, p) })
-val SpeechPack = Pack("speech", "speech.json", "φωνή χωρίς ίντερνετ", "Η φωνή δεν μπήκε. Δοκίμασε ξανά.", { "Η φωνή δουλεύει πια και χωρίς ίντερνετ." }, { Speech.current(it) }, { c, m, f, p -> Speech.apply(c, m, f, p) })
 
 /** The only part of the app that uses the internet: looks for a newer edition and fetches it over Wi-Fi. */
 class Pack(private val key: String, private val manifest: String, private val label: String, private val failed: String, private val done1: (Maps) -> String,

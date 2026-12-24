@@ -152,22 +152,6 @@ class Store(c: Context) {
     fun keep(saved: List<Place>, recent: List<Place>) { write("saved", saved); write("recent", recent) }
     fun visited(x: Place) = write("recent", (listOf(x.copy(tag = "")) + recent().filterNot { same(it, x) }).take(12))
 
-    private val same = mapOf("σπιτι" to listOf("σπιτι", "σπιτι μου", "σπιτακι", "σπιτακι μου"), "εργασια" to listOf("εργασια", "δουλεια", "δουλεια μου", "γραφειο", "γραφειο μου"))
-    /** The saved place someone means by "σπίτι", "στη δουλειά" or "στη γιαγιά". */
-    fun called(heard: String): Place? {
-        val w = Sound.words(heard).dropWhile { it in Finder.lead }.filterNot { it in Finder.lead }; if (w.isEmpty()) return null
-        val q = Sound.of(w.joinToString(" "))
-        return saved().filter { it.tag.isNotEmpty() }.map { p ->
-            val t = Sound.norm(p.tag); val all = listOf(t) + (same.entries.firstOrNull { t == it.key || t in it.value }?.value ?: emptyList())
-            var v = all.maxOf { Sound.alike(q, Sound.of(it)) }
-            // Part of the name is enough: "γιαγιά" for "Σπίτι γιαγιάς".
-            val parts = t.split(' ').map { Sound.of(it) }; if (w.all { x -> parts.any { Sound.alike(it, Sound.of(x)) >= 80 } }) v = maxOf(v, 80.0 + w.size)
-            p to v
-        }.filter { it.second >= 80 }.maxByOrNull { it.second }?.first
-    }
-    /** "home" or "work" asked for, but not saved yet. */
-    fun missing(heard: String): String? { val t = Sound.words(heard).filterNot { it in Finder.lead }.joinToString(" "); return if (same["σπιτι"]!!.any { it == t }) "Σπίτι" else if (same["εργασια"]!!.any { it == t }) "Εργασία" else null }
-
     private fun flag(k: String, d: Boolean) = p.getBoolean(k, d); private fun set(k: String, v: Boolean) = p.edit().putBoolean(k, v).apply()
     var tolls: Boolean get() = flag("tolls", true); set(v) = set("tolls", v)
     var mute: Boolean get() = flag("mute", false); set(v) = set("mute", v)

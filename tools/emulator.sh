@@ -35,6 +35,6 @@ geo 40.6326,22.9407 "Aristotelous"; sleep 10; shot 04-route; go "--ez stray true
 for i in $(seq 1 40); do grep -q "NEW ROUTE" shots/log.txt && break; sleep 1; done; sleep 2; shot 06-new-route; tap "Τέλος"; sleep 3
 geo 40.0969,23.3119 "Sani"; sleep 12; go "--ez stray true"; sleep 1; tap "Εικονική οδήγηση"; for i in $(seq 1 50); do [ $(grep -c "NEW ROUTE" shots/log.txt) -ge 2 ] && break; sleep 1; done; sleep 2; shot 07-new-route-far; tap "Τέλος"; sleep 2
 geo 40.6326,22.9407 "Aristotelous"; sleep 10; tap "Εικονική οδήγηση"; sleep 45; shot 08-drive-on; tap "Τέλος"; sleep 2
-say "Πήγαινε με τι μισκή 48."; sleep 7; shot 09-voice
+adb shell input tap 400 220; sleep 3; adb shell input text "tsimiski%s48"; sleep 4; shot 09-typed
 grep -E "Ploigisi|AndroidRuntime|FATAL" shots/log.txt | cut -c1-260 | tail -200
 rm -f shots/u.xml; exit 0

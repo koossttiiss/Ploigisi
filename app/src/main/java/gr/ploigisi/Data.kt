@@ -8,7 +8,7 @@ import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
 
-/** One edition of the maps, or of the speech engine, as described by its json file. */
+/** One edition of the maps, as described by maps.json. */
 class Maps(val json: JSONObject) {
     class Part(val name: String, val asset: String, val bytes: Long, val raw: Long, val sha256: String, val file: String)
     val id: String = json.getString("id")

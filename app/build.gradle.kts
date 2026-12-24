@@ -33,7 +33,6 @@ dependencies {
     implementation("io.github.rallista:valhalla-models-config:0.6.0")
     implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
     implementation("org.tukaani:xz:1.10")
-    implementation(files("libs/sherpa-onnx.aar")) // speech recognition, fetched by the build
     implementation("androidx.core:core-ktx:1.13.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
