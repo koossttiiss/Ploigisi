@@ -64,7 +64,9 @@ object MapStyle {
         br("", "no"); br("b", "bridge")
         line("border", "boundary", """["all",["==",["get","admin_level"],2],["!=",["get","maritime"],1]]""", p.border, "1.4", 3.0, ""","line-dasharray":[4,2]""", "butt")
 
-        // The route sits above the roads and under the names.
+        // The route sits above the roads and under the names. Grey is the first way, for comparison.
+        l += """{"id":"other0","type":"line","source":"other","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"${if (night) "#0f151c" else "#ffffff"}","line-width":${w(6.0, 5.0, 12.0, 8.0, 16.0, 17.0, 18.0, 30.0)}}}"""
+        l += """{"id":"other1","type":"line","source":"other","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"${if (night) "#8fa0b5" else "#7f8da0"}","line-width":${w(6.0, 3.2, 12.0, 5.6, 16.0, 13.0, 18.0, 24.0)}}}"""
         l += """{"id":"route0","type":"line","source":"route","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#0f4fc4","line-width":${w(6.0, 5.0, 12.0, 8.0, 16.0, 17.0, 18.0, 30.0)}}}"""
         l += """{"id":"route1","type":"line","source":"route","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#3b82f6","line-width":${w(6.0, 3.2, 12.0, 5.6, 16.0, 13.0, 18.0, 24.0)}}}"""
 
@@ -87,10 +89,12 @@ object MapStyle {
         text("pl3", "place", cls("village"), """["interpolate",["linear"],["zoom"],9,11,14,16]""", p.label, 9.5, max = 16.0)
         text("pl2", "place", cls("town", "island"), """["interpolate",["linear"],["zoom"],7,11.5,13,19]""", p.label, 7.0, "bold", max = 15.0)
         text("pl1", "place", cls("city"), """["interpolate",["linear"],["zoom"],4,12,12,24]""", p.label, 4.0, "bold", max = 14.0)
+        l += """{"id":"by","type":"symbol","source":"by","layout":{"icon-image":"by","icon-allow-overlap":true,"icon-ignore-placement":true}}"""
         l += """{"id":"pin","type":"symbol","source":"pin","layout":{"icon-image":"pin","icon-anchor":"bottom","icon-allow-overlap":true,"icon-ignore-placement":true}}"""
         l += """{"id":"me","type":"symbol","source":"me","layout":{"icon-image":["get","i"],"icon-rotate":["get","b"],"icon-rotation-alignment":"map","icon-pitch-alignment":"map","icon-allow-overlap":true,"icon-ignore-placement":true}}"""
+        l += """{"id":"tags","type":"symbol","source":"tags","layout":{"icon-image":["get","i"],"icon-anchor":["get","a"],"icon-allow-overlap":true,"icon-ignore-placement":true}}"""
         val none = """{"type":"FeatureCollection","features":[]}"""
         return """{"version":8,"glyphs":"asset://glyphs/{fontstack}/{range}.pbf","sources":{"om":{"type":"vector","url":"$tiles"},
-            "route":{"type":"geojson","data":$none},"pin":{"type":"geojson","data":$none},"me":{"type":"geojson","data":$none}},"layers":[${l.joinToString(",")}]}"""
+            "route":{"type":"geojson","data":$none},"pin":{"type":"geojson","data":$none},"other":{"type":"geojson","data":$none},"by":{"type":"geojson","data":$none},"tags":{"type":"geojson","data":$none},"me":{"type":"geojson","data":$none}},"layers":[${l.joinToString(",")}]}"""
     }
 }

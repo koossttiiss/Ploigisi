@@ -47,6 +47,8 @@ class MainActivity : Activity() {
     private var started = false; private var resumed = false
     private var place: Place? = null
     private var plan: Route? = null
+    private var base: Route? = null        // the first way offered; grey while another one is chosen
+    private lateinit var sNote: TextView
     private var planSeq = 0
     private var follow = true
     private var firstFix = true
@@ -150,6 +152,7 @@ class MainActivity : Activity() {
                 override fun onShove(g: org.maplibre.android.gestures.ShoveGestureDetector) {}
                 override fun onShoveEnd(g: org.maplibre.android.gestures.ShoveGestureDetector) { tilting = false; val t = m.cameraPosition.tilt.toFloat(); if (Nav.active) Nav.store.driveTilt = t else Nav.store.tilt = if (t < 8) 0f else t; Log.i("Ploigisi", "TILT $t follow $follow") }
             })
+            m.addOnCameraIdleListener { if (plan != null && !Nav.active) tags() }
             m.addOnMapLongClickListener { p -> drop(p); true }
             m.addOnMapClickListener { p -> tap(p) }
             loadStyle()
@@ -181,16 +184,16 @@ class MainActivity : Activity() {
         // chosen place
         sheet = col().apply { visibility = View.GONE; isClickable = true; elevation = dp(8).toFloat(); skin += { p -> background = GradientDrawable().apply { setColor(p.panel); cornerRadii = floatArrayOf(dp(26).toFloat(), dp(26).toFloat(), dp(26).toFloat(), dp(26).toFloat(), 0f, 0f, 0f, 0f) } } }
         sName = text(24f, 700) { it.ink }.apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }; sInfo = text(15f, 400) { it.soft2 }
-        sTime = text(18f, 700) { it.good }; sDist = text(17f, 400) { it.soft2 }.apply { setPadding(dp(10), 0, 0, 0); maxLines = 2 }
+        sTime = text(24f, 700) { it.good }; sDist = text(18f, 400) { it.ink }.apply { setPadding(dp(12), 0, 0, 0); maxLines = 2 }; sNote = text(15f, 400) { it.soft2 }.apply { maxLines = 2 }
         goBtn = button("Έναρξη", { 0xFF1D63E0.toInt() }, { -1 }, 52, 18f) { go(false) }
-        saveBtn = button("Αποθήκευση", { it.chip }, { it.ink }, 52, 16f) { place?.let { openName(it) } }
+        saveBtn = button("Αποθήκευση", { it.chip }, { it.ink }, 52, 16f) { if (plan?.by != null) firstWay() else place?.let { openName(it) } }
         tollBtn = button("", { it.chip }, { it.ink }, 44, 15f) { Nav.store.tolls = !Nav.store.tolls; showTolls(); makePlan() }
         demoBtn = button("Εικονική οδήγηση", { it.chip }, { it.ink }, 44, 15f) { go(true) }
         val r1 = row().apply { addView(sTime); addView(sDist, LinearLayout.LayoutParams(0, WRAP, 1f)) }
         val r2 = row().apply { addView(goBtn, LinearLayout.LayoutParams(0, dp(52), 1f)); addView(saveBtn, LinearLayout.LayoutParams(WRAP, dp(52)).apply { leftMargin = dp(10) }) }
         val r3 = row().apply { addView(tollBtn, LinearLayout.LayoutParams(0, dp(44), 1f)); addView(demoBtn, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(10) }) }
         sheet.addView(sName); sheet.addView(sInfo, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
-        for ((v, m) in listOf(r1 to 14, r2 to 16, r3 to 10)) sheet.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(m) })
+        for ((v, m) in listOf(r1 to 12, sNote to 2, r2 to 14, r3 to 10)) sheet.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(m) })
         root.addView(sheet, lp(MATCH, WRAP, Gravity.BOTTOM))
 
         // driving
@@ -287,9 +290,9 @@ class MainActivity : Activity() {
         val m = map ?: return
         style = null
         m.setStyle(Style.Builder().fromJson(MapStyle.json(pal, Data.tiles(this)))) { s ->
-            s.addImage("arrow", Bitmaps.arrow(d)); s.addImage("dot", Bitmaps.dot(d)); s.addImage("pin", Bitmaps.pin(d)); s.addImage("shield", Bitmaps.shield(d))
+            s.addImage("arrow", Bitmaps.arrow(d)); s.addImage("dot", Bitmaps.dot(d)); s.addImage("pin", Bitmaps.pin(d)); s.addImage("by", Bitmaps.by(d)); s.addImage("shield", Bitmaps.shield(d))
             for ((k, v) in Bitmaps.pois(d)) s.addImage(k, v)
-            style = s; drawnSeg = -1
+            style = s; drawnSeg = -1; choiceUp = true
             calm(); drawPin(); drawRoute(); drawMe()
         }
     }
@@ -312,7 +315,34 @@ class MainActivity : Activity() {
     }
     private val batteryTick = object : Runnable { override fun run() { main.removeCallbacks(this); if (!started) return; battery(); main.postDelayed(this, 30_000) } }
     private fun drawPin() { val p = if (Nav.active) Nav.dest else place; src("pin")?.setGeoJson(if (p == null) empty else pt(p.lat, p.lon)) }
+    /** The grey way, the tapped point and the labels with kilometres and minutes. Only while choosing. */
+    private var choiceUp = false
+    private fun drawChoice() {
+        val r = plan; val o = base?.takeIf { r != null && it !== r }; val b = r?.by; val on = r != null && !Nav.active
+        if (!on && !choiceUp) return
+        choiceUp = on
+        src("other")?.setGeoJson(if (on && o != null) o.geojson() else empty); src("by")?.setGeoJson(if (on && b != null) pt(b[0], b[1]) else empty)
+        tags()
+    }
+    private fun tags() {
+        val s = style ?: return; val m = map ?: return; val r = plan
+        if (r == null || Nav.active) { src("tags")?.setGeoJson(empty); return }
+        val o = base?.takeIf { it !== r }; val fs = ArrayList<String>()
+        fun put(id: String, a: Route, other: Route?) {
+            // Where the two ways are furthest apart, or half way along.
+            var i = a.cum.indexOfFirst { it > a.length / 2 }.coerceAtLeast(0); var side = 0.0
+            if (other != null) { var far = -1.0; for (k in 0 until a.lat.size step max(1, a.lat.size / 80)) { val x = other.nearest(a.lat[k], a.lon[k]).first; if (x > far) { far = x; i = k } }
+                val n = other.lat.indices.minBy { Geo.dist(other.lat[it], other.lon[it], a.lat[i], a.lon[i]) }; side = a.lon[i] - other.lon[n] }
+            val im = Bitmaps.tag(d, Geo.trip(a.length), Geo.duration(a.time), a === r, font(700), font(400)); s.addImage(id, im)
+            val x = m.projection.toScreenLocation(LatLng(a.lat[i], a.lon[i])).x
+            val right = if (x + im.width > root.width) false else if (x - im.width < 0) true else side >= 0
+            fs += pt(a.lat[i], a.lon[i], "\"i\":\"$id\",\"a\":\"${if (right) "left" else "right"}\"")
+        }
+        if (o != null) put("tag0", o, r); put("tag1", r, o)
+        src("tags")?.setGeoJson("""{"type":"FeatureCollection","features":[${fs.joinToString(",")}]}""")
+    }
     private fun drawRoute() {
+        drawChoice()
         val r = if (Nav.active) Nav.route else plan
         if (r == null) { src("route")?.setGeoJson(empty); drawnSeg = -1; return }
         if (Nav.active) { drawnSeg = Nav.seg; drawnVersion = Nav.routeVersion; src("route")?.setGeoJson(r.geojson(Nav.seg + 1, sLat, sLon)) } else src("route")?.setGeoJson(r.geojson())
@@ -600,6 +630,7 @@ class MainActivity : Activity() {
     /** Test builds only: a missed turn, a tilt and an old map edition, asked for from outside. */
     private fun probe(i: Intent?) {
         if (i?.hasExtra("shove") == true) { val up = i.getIntExtra("shove", 0); i.removeExtra("shove"); shove(up * d) }
+        i?.getStringExtra("road")?.let { v -> i.removeExtra("road"); val (a, b) = v.split(',').map { it.toDouble() }; tap(LatLng(a, b)) }
         if (i?.getBooleanExtra("stray", false) == true) { i.removeExtra("stray"); Nav.stray = true }
         i?.getIntExtra("battery", -1)?.let { v -> if (v >= 0) { i.removeExtra("battery"); Nav.store.saver = v; battery() } }
         if (i?.getBooleanExtra("oldmaps", false) == true) { i.removeExtra("oldmaps"); Data.pretendOld(this); Updates.check(true) }
@@ -656,33 +687,49 @@ class MainActivity : Activity() {
 
     // ---- chosen place and its route ----
     private fun choose(p: Place) {
-        place = p; plan = null; follow = false
+        place = p; plan = null; base = null; wanted = null; follow = false
         closeSearch(); drawPin(); drawRoute()
         sName.text = p.title; sInfo.text = if (p.tag.isEmpty()) p.info else p.name; sInfo.visibility = if (sInfo.text.isEmpty()) View.GONE else View.VISIBLE
         sheet.visibility = View.VISIBLE; showSaved(); makePlan(); refresh()
         map?.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(p.lat, p.lon)).zoom(15.0).tilt(0.0).bearing(0.0).padding(0.0, 0.0, 0.0, 0.0).build()), 500)
     }
-    private fun clearPlace() { place = null; plan = null; planSeq++; sheet.visibility = View.GONE; drawPin(); drawRoute(); refresh() }
-    private fun showSaved() { saveBtn.text = if (place?.let { Nav.store.isSaved(it) } == true) "Αποθηκευμένο" else "Αποθήκευση" }
+    private fun clearPlace() { place = null; plan = null; base = null; wanted = null; planSeq++; sheet.visibility = View.GONE; drawPin(); drawRoute(); refresh() }
+    private fun showSaved() { saveBtn.text = if (plan?.by != null) (if (base?.short == false) "Πιο γρήγορη" else "Πιο σύντομη") else if (place?.let { Nav.store.isSaved(it) } == true) "Αποθηκευμένο" else "Αποθήκευση" }
     private fun showTolls() { tollBtn.text = if (Nav.store.tolls) "Με διόδια" else "Χωρίς διόδια" }
     private fun makePlan() {
-        val p = place ?: return
-        plan = null; val seq = ++planSeq; sTime.text = "Υπολογίζω…"; sDist.text = ""; enable(false)
+        val p = place ?: return; val by = plan?.by ?: wanted
+        plan = null; base = null; val seq = ++planSeq; sTime.text = "Υπολογίζω…"; sDist.text = ""; sNote.text = ""; enable(false); drawRoute()
         Nav.plan(p, null) { r, err ->
             if (seq != planSeq) return@plan
-            plan = r
+            base = r
             if (r == null) { sTime.text = ""; sDist.text = err; sDist.setPadding(0, 0, 0, 0) }
-            else {
-                sDist.setPadding(dp(10), 0, 0, 0)
-                sTime.text = Geo.duration(r.time); sDist.text = Geo.meters(max(30.0, r.length)) + (if (r.via.isNotEmpty()) " μέσω ${r.via}" else "") + (if (r.tolls) ", έχει διόδια" else "")
-                Log.i("Ploigisi", "ROUTE ${r.length.toInt()}m ${r.time.toInt()}s via ${r.via}"); r.steps.forEach { s -> Log.i("Ploigisi", "STEP ${s.type} ${s.text}") }
-                enable(true); drawRoute(); main.postDelayed({ if (plan === r) fit(r) }, 60)
-            }
+            else { sDist.setPadding(dp(12), 0, 0, 0); if (by != null) goBy(by) else show(r) }
         }
     }
+    private var wanted: DoubleArray? = null  // kept while a new first way is being worked out
+    private fun show(r: Route) {
+        val b = base ?: r; plan = r; wanted = r.by
+        sTime.text = Geo.trip(r.length); sDist.text = Geo.duration(r.time) + (if (r.tolls) ", έχει διόδια" else "")
+        val km = r.length - b.length; val min = ((r.time / 60).roundToInt() - (b.time / 60).roundToInt())
+        val name = if (b.short) "την πιο σύντομη" else "την πιο γρήγορη"
+        sNote.text = if (r === b) (if (b.short) "Τα λιγότερα χιλιόμετρα." else "Ο πιο γρήγορος δρόμος.") + " Πάτα έναν δρόμο στον χάρτη για να πας από εκεί."
+            else (if (abs(km) < 50) "Ίδια χιλιόμετρα με $name" else "${Geo.trip(abs(km))} ${if (km > 0) "παραπάνω" else "λιγότερα"} από $name") + (if (min == 0) "" else ", ${Geo.duration(abs(min) * 60.0)} ${if (min > 0) "παραπάνω" else (if (min == -1) "λιγότερο" else "λιγότερα")}")
+        Log.i("Ploigisi", "ROUTE ${r.length.toInt()}m ${r.time.toInt()}s short ${r.short} by ${r.by != null} via ${r.via}"); r.steps.forEach { s -> Log.i("Ploigisi", "STEP ${s.type} ${s.text}") }
+        enable(true); showSaved(); drawRoute(); main.postDelayed({ if (plan === r) fit(r, b) }, 60)
+    }
+    /** The way through a road the user tapped. The first way stays on the map in grey. */
+    private fun goBy(by: DoubleArray) {
+        val p = place ?: return; val b = base ?: return; val seq = ++planSeq
+        src("by")?.setGeoJson(pt(by[0], by[1]))
+        Nav.plan(p, null, b.short, by) { r, _ ->
+            if (seq != planSeq || place !== p) return@plan
+            if (r == null) { note("Δεν γίνεται να πας από εκεί"); show(plan ?: b) } else show(r)
+        }
+    }
+    private fun firstWay() { planSeq++; base?.let { show(it) } }
     private fun enable(on: Boolean) { for (b in listOf(goBtn, demoBtn)) { b.isEnabled = on; b.alpha = if (on) 1f else .45f } }
-    private fun fit(r: Route) {
-        val m = map ?: return; val b = LatLngBounds.from(r.lat.max(), r.lon.max(), r.lat.min(), r.lon.min())
+    private fun fit(r: Route, o: Route = r) {
+        val m = map ?: return; val b = LatLngBounds.from(max(r.lat.max(), o.lat.max()), max(r.lon.max(), o.lon.max()), min(r.lat.min(), o.lat.min()), min(r.lon.min(), o.lon.min()))
         val wide = root.width > root.height && root.width > dp(600)
         m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).padding(0.0, 0.0, 0.0, 0.0).build()))
         m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, 0.0, 0.0, if (wide) dp(440) else dp(48), insTop + dp(120), dp(48), if (wide) dp(48) else sheet.height + dp(40)), 700)
@@ -695,11 +742,30 @@ class MainActivity : Activity() {
     }
     private fun tap(p: LatLng): Boolean {
         val m = map ?: return false; if (Nav.active) return false
-        val s = m.projection.toScreenLocation(p); val k = 14 * d
-        val f = m.queryRenderedFeatures(RectF(s.x - k, s.y - k, s.x + k, s.y + k), "poi1", "poi2", "poi3").firstOrNull() ?: return false
+        val s = m.projection.toScreenLocation(p); val k = (if (base != null) 8 else 14) * d
+        val f = m.queryRenderedFeatures(RectF(s.x - k, s.y - k, s.x + k, s.y + k), "poi1", "poi2", "poi3").firstOrNull() ?: return road(m, s)
         val g = f.geometry() as? org.maplibre.geojson.Point ?: return false
         val n = f.getStringProperty("name:el") ?: f.getStringProperty("name") ?: return false
         choose(Place(n, "", g.latitude(), g.longitude())); return true
+    }
+
+    /** The road under the finger, a big one before a small one. */
+    private fun road(m: MapLibreMap, s: PointF): Boolean {
+        if (place == null || base == null) return false
+        val k = 20 * d; var best = Double.MAX_VALUE; var at: DoubleArray? = null; var what = ""
+        for (f in m.queryRenderedFeatures(RectF(s.x - k, s.y - k, s.x + k, s.y + k), "o1", "p1", "s1", "m1", "o1b", "p1b", "s1b", "m1b")) {
+            val c = f.getStringProperty("class") ?: ""; if (c == "service") continue
+            val plus = when (c) { "motorway", "trunk", "primary" -> 0; "secondary" -> 3; "tertiary" -> 5; else -> 10 } * d
+            val g = f.geometry(); val ls = when (g) { is org.maplibre.geojson.LineString -> listOf(g.coordinates()); is org.maplibre.geojson.MultiLineString -> g.coordinates(); else -> emptyList() }
+            for (l in ls) for (i in 0 until l.size - 1) {
+                val a = m.projection.toScreenLocation(LatLng(l[i].latitude(), l[i].longitude())); val b = m.projection.toScreenLocation(LatLng(l[i + 1].latitude(), l[i + 1].longitude()))
+                val dx = b.x - a.x; val dy = b.y - a.y; val q = dx * dx + dy * dy; val t = if (q == 0f) 0f else (((s.x - a.x) * dx + (s.y - a.y) * dy) / q).coerceIn(0f, 1f)
+                val far = hypot(s.x - a.x - t * dx, s.y - a.y - t * dy); if (far > k) continue
+                if (far + plus < best) { best = (far + plus).toDouble(); what = c; at = doubleArrayOf(l[i].latitude() + t * (l[i + 1].latitude() - l[i].latitude()), l[i].longitude() + t * (l[i + 1].longitude() - l[i].longitude())) }
+            }
+        }
+        val p = at ?: return false
+        Log.i("Ploigisi", "ROAD $what"); goBy(p); return true
     }
 
     private fun go(demo: Boolean) { val r = plan ?: return; val p = place ?: return; follow = true; drawnSeg = -1; sLat = r.lat[0]; sLon = r.lon[0]; Nav.start(r, p, demo); drawPin(); drawRoute() }

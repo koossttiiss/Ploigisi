@@ -12,8 +12,8 @@ android {
         applicationId = "gr.ploigisi"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "4"
+        versionCode = 5
+        versionName = "5"
         ndk { abiFilters += (findProperty("abi") as String? ?: "arm64-v8a") }
     }
     buildFeatures { buildConfig = true }

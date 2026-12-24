@@ -25,6 +25,8 @@ object Geo {
         else -> { val k = (m / 500).roundToInt() / 2.0
             when { k == 1.0 -> "ένα χιλιόμετρο"; k % 1 == 0.0 -> "${k.toInt()} χιλιόμετρα"; k == 1.5 -> "ενάμισι χιλιόμετρο"; else -> "${k.toInt()},5 χιλιόμετρα" } }
     }
+    /** Kilometres of a whole trip, exact enough to compare two of them. */
+    fun trip(m: Double) = if (m in 975.0..99950.0) String.format(java.util.Locale("el"), "%.1f χλμ.", m / 1000) else meters(maxOf(30.0, m))
     fun duration(s: Double): String {
         val m = max(1, (s / 60).roundToInt())
         return if (m == 1) "1 λεπτό" else if (m < 60) "$m λεπτά" else "${m / 60} ${if (m / 60 == 1) "ώρα" else "ώρες"}" + when (m % 60) { 0 -> ""; 1 -> " 1 λεπτό"; else -> " ${m % 60} λεπτά" }

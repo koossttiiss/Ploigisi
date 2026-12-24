@@ -30,11 +30,12 @@ sleep 15; tap "Close app"; tap "Wait"; sleep 2; shot 02-map
 go() { adb shell "am start -n gr.ploigisi/.MainActivity $1" >/dev/null; }
 say() { go "--es say '$1'"; }
 geo() { adb shell "am start -a android.intent.action.VIEW -d 'geo:$1?q=$1($2)' gr.ploigisi" >/dev/null; }
-tap "Ρυθμίσεις"; sleep 2; shot 03-settings; tap "Μέρα"; sleep 2; tap "Πίσω"; sleep 2
-geo 40.6326,22.9407 "Aristotelous"; sleep 10; shot 04-route; go "--ez stray true"; sleep 1; tap "Εικονική οδήγηση"; sleep 12; shot 05-drive
-for i in $(seq 1 40); do grep -q "NEW ROUTE" shots/log.txt && break; sleep 1; done; sleep 2; shot 06-new-route; tap "Τέλος"; sleep 3
-geo 40.0969,23.3119 "Sani"; sleep 12; go "--ez stray true"; sleep 1; tap "Εικονική οδήγηση"; for i in $(seq 1 50); do [ $(grep -c "NEW ROUTE" shots/log.txt) -ge 2 ] && break; sleep 1; done; sleep 2; shot 07-new-route-far; tap "Τέλος"; sleep 2
-geo 40.6326,22.9407 "Aristotelous"; sleep 10; tap "Εικονική οδήγηση"; sleep 45; shot 08-drive-on; tap "Τέλος"; sleep 2
-adb shell input tap 400 220; sleep 3; adb shell input text "tsimiski%s48"; sleep 4; shot 09-typed
+tap "Ρυθμίσεις"; sleep 2; shot 025-settings; tap "Μέρα"; sleep 2; tap "Πίσω"; sleep 2
+geo 40.5827,22.9530 "Kalamaria"; sleep 10; shot 03-first
+go "--es road 40.6010,22.9560"; sleep 6; shot 04-low-road; go "--es road 40.6350,22.9850"; sleep 6; shot 05-ring-road
+go "--ez stray true"; sleep 1; tap "Εικονική οδήγηση"; for i in $(seq 1 40); do grep -q "NEW ROUTE" shots/log.txt && break; sleep 1; done; sleep 2; shot 06-new-route-by; tap "Τέλος"; sleep 3
+geo 40.5827,22.9530 "Kalamaria"; sleep 8; go "--es road 40.6350,22.9850"; sleep 5; tap "Πιο σύντομη"; sleep 4; shot 07-back-to-first
+tap "Εικονική οδήγηση"; sleep 25; shot 08-drive; tap "Τέλος"; sleep 2
+geo 40.0969,23.3119 "Sani"; sleep 12; shot 09-far
 grep -E "Ploigisi|AndroidRuntime|FATAL" shots/log.txt | cut -c1-260 | tail -200
 touch stopfix; sleep 3; pkill -f "adb logcat"; rm -f shots/u.xml; exit 0

@@ -103,6 +103,20 @@ object Bitmaps {
         c.scale(d, d); val s = PathParser.createPathFromPathData("M20 48 C15 32 4 27 4 17 a16 16 0 0 1 32 0 C36 27 25 32 20 48 Z")
         p.color = 0xFFD93A2B.toInt(); c.drawPath(s, p); p.color = Color.WHITE; p.style = Paint.Style.STROKE; p.strokeWidth = 2f; c.drawPath(s, p); p.style = Paint.Style.FILL; c.drawCircle(20f, 17f, 6f, p)
     }
+    fun by(d: Float) = make((44 * d).toInt(), (44 * d).toInt()) { c, p ->
+        c.scale(d, d); p.color = 0x40FFFFFF; c.drawCircle(22f, 22f, 22f, p); p.style = Paint.Style.STROKE; p.color = 0xFF1B2430.toInt(); p.strokeWidth = 5f; c.drawCircle(22f, 22f, 15f, p); p.color = Color.WHITE; p.strokeWidth = 3f; c.drawCircle(22f, 22f, 15f, p)
+    }
+    /** Kilometres over minutes, with clear space at the sides so that it stands beside its line. */
+    fun tag(d: Float, big: String, small: String, on: Boolean, bold: Typeface, plain: Typeface): Bitmap {
+        val a = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; textSize = 16 * d }; val b = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = plain; textSize = 13 * d }
+        val w = maxOf(a.measureText(big), b.measureText(small)) + 20 * d; val gap = 12 * d; val h = 46 * d
+        return make((w + 2 * gap).toInt(), (h + 4 * d).toInt()) { c, p ->
+            p.color = 0x40000000; c.drawRoundRect(gap, 3 * d, gap + w, h + 3 * d, 10 * d, 10 * d, p)
+            p.color = if (on) 0xFF1D63E0.toInt() else 0xFFE1E7F0.toInt(); c.drawRoundRect(gap, 0f, gap + w, h, 10 * d, 10 * d, p)
+            val ink = if (on) Color.WHITE else 0xFF1B2430.toInt(); a.color = ink; b.color = ink
+            c.drawText(big, gap + 10 * d, 20 * d, a); c.drawText(small, gap + 10 * d, 37 * d, b)
+        }
+    }
     fun shield(d: Float) = make((20 * d).toInt(), (14 * d).toInt()) { c, p -> p.color = 0xFF2F6B4F.toInt(); c.drawRoundRect(0f, 0f, 20 * d, 14 * d, 3 * d, 3 * d, p) }
     private fun badge(d: Float, color: Long, path: String?) = make((20 * d).toInt(), (20 * d).toInt()) { c, p ->
         c.scale(d, d); p.color = Color.WHITE; c.drawCircle(10f, 10f, 10f, p); p.color = color.toInt(); c.drawCircle(10f, 10f, 8.8f, p)

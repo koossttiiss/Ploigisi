@@ -8,11 +8,24 @@ import org.json.JSONObject
 class Step(val type: Int, val text: String, val alert: String, val pre: String, val post: String,
            val begin: Int, val end: Int, val time: Double, val meters: Double, val street: String, val exit: Int)
 
-class Route(val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>, val time: Double, val tolls: Boolean) {
+class Route(val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>, val time: Double, val tolls: Boolean,
+            /** Found by fewest kilometres, not by time. */ val short: Boolean = false,
+            /** A point on a road the user asked to go by. */ val by: DoubleArray? = null) {
     /** Distance from the start to each point, in metres. */
     val cum = DoubleArray(lat.size).also { for (i in 1 until lat.size) it[i] = it[i - 1] + Geo.dist(lat[i - 1], lon[i - 1], lat[i], lon[i]) }
     val length get() = cum.last()
     val via: String get() = steps.filter { it.street.isNotEmpty() }.groupBy { it.street }.maxByOrNull { e -> e.value.sumOf { it.meters } }?.key ?: ""
+
+    /** Metres from a point to the nearest part of the route, and how far along the route that part is. */
+    fun nearest(la: Double, lo: Double): Pair<Double, Double> {
+        val k = Math.cos(Math.toRadians(la)); var best = Double.MAX_VALUE; var at = 0.0
+        for (i in 0 until lat.size - 1) {
+            val x = (lo - lon[i]) * k; val y = la - lat[i]; val dx = (lon[i + 1] - lon[i]) * k; val dy = lat[i + 1] - lat[i]; val q = dx * dx + dy * dy
+            val t = if (q == 0.0) 0.0 else ((x * dx + y * dy) / q).coerceIn(0.0, 1.0); val m = Math.hypot(x - t * dx, y - t * dy) * 111195
+            if (m < best) { best = m; at = cum[i] + t * (cum[i + 1] - cum[i]) }
+        }
+        return best to at
+    }
 
     fun geojson(from: Int = 0, flat: Double? = null, flon: Double? = null): String {
         val b = StringBuilder("{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
@@ -46,14 +59,37 @@ class Router(c: Context) {
         engine = Valhalla(f.path)
     }
 
-    @Synchronized fun route(aLat: Double, aLon: Double, heading: Double?, bLat: Double, bLon: Double, tolls: Boolean): Route {
+    /**
+     * [short] true: fewest kilometres; false: least time; null: fewest kilometres for trips up to about 25 km, least time beyond,
+     * because the shortest way to another city leaves the motorway and takes hours more.
+     */
+    @Synchronized fun route(aLat: Double, aLon: Double, heading: Double?, bLat: Double, bLon: Double, tolls: Boolean, short: Boolean? = null, by: DoubleArray? = null): Route {
+        val s = short ?: (Geo.dist(aLat, aLon, bLat, bLon) < 22000)
+        if (by != null) {
+            // The exact side of the road first; if that means a loop to turn round, the other side or the street beside it will do.
+            val opt = JSONObject().put("maneuver_penalty", 0).put("use_distance", 0.3)
+            fun go(r: Int) = ask(aLat, aLon, heading, bLat, bLon, tolls, opt, 0, s, by, r).first()
+            val near = go(20); val wide = try { go(70) } catch (e: Exception) { near }
+            return if (wide.length < near.length - 300) wide else near
+        }
+        if (s) { val r = ask(aLat, aLon, heading, bLat, bLon, tolls, JSONObject().put("shortest", true), 0, true).first(); if (short != null || r.length <= 25000) return r }
+        // Turns are paid for in seconds only, and of the ways the engine offers the one with the least time wins.
+        return ask(aLat, aLon, heading, bLat, bLon, tolls, JSONObject().put("maneuver_penalty", 0), 2, false).minBy { it.time }
+    }
+
+    private fun ask(aLat: Double, aLon: Double, heading: Double?, bLat: Double, bLon: Double, tolls: Boolean, auto: JSONObject, more: Int, short: Boolean, by: DoubleArray? = null, radius: Int = 0): List<Route> {
         val from = JSONObject().put("lat", aLat).put("lon", aLon).put("radius", 15)
         if (heading != null) from.put("heading", heading.toInt()).put("heading_tolerance", 60)
         val q = JSONObject()
-            .put("locations", JSONArray().put(from).put(JSONObject().put("lat", bLat).put("lon", bLon)))
+            .put("locations", JSONArray().put(from).apply { if (by != null) put(JSONObject().put("lat", by[0]).put("lon", by[1]).put("type", "through").put("radius", radius)) }.put(JSONObject().put("lat", bLat).put("lon", bLon)))
             .put("costing", "auto").put("language", "el-GR").put("units", "kilometers")
-            .put("costing_options", JSONObject().put("auto", JSONObject().put("use_tolls", if (tolls) 0.6 else 0.0)))
-        val leg0 = JSONObject(engine.routeRaw(q.toString())).getJSONObject("trip")
+            .put("costing_options", JSONObject().put("auto", auto.put("use_tolls", if (tolls) 0.6 else 0.0)))
+        if (more > 0) q.put("alternates", more)
+        val o = JSONObject(engine.routeRaw(q.toString())); val alt = o.optJSONArray("alternates")
+        return listOf(read(o.getJSONObject("trip"), short, by)) + List(alt?.length() ?: 0) { read(alt!!.getJSONObject(it).getJSONObject("trip"), short, by) }
+    }
+
+    private fun read(leg0: JSONObject, short: Boolean, by: DoubleArray?): Route {
         val leg = leg0.getJSONArray("legs").getJSONObject(0)
         val (la, lo) = decode(leg.getString("shape"))
         val ms = leg.getJSONArray("maneuvers")
@@ -65,7 +101,7 @@ class Router(c: Context) {
                 if (s != null && s.length() > 0) s.getString(0) else "", m.optInt("roundabout_exit_count"))
         }
         val sum = leg0.getJSONObject("summary")
-        return Route(la, lo, steps, sum.getDouble("time"), sum.optBoolean("has_toll"))
+        return Route(la, lo, steps, sum.getDouble("time"), sum.optBoolean("has_toll"), short, by)
     }
 
     private fun decode(s: String): Pair<DoubleArray, DoubleArray> {

@@ -127,13 +127,13 @@ object Nav : LocationListener {
     }
 
     /** Looks for a route off the main thread. The callback gets a route, or a message to show. */
-    fun plan(to: Place, heading: Double?, cb: (Route?, String?) -> Unit) {
+    fun plan(to: Place, heading: Double?, short: Boolean? = null, by: DoubleArray? = null, cb: (Route?, String?) -> Unit) {
         val l = loc ?: return cb(null, "Περιμένω σήμα GPS")
         val r = router ?: return cb(null, "Οι χάρτες φορτώνουν")
         val tolls = store.tolls
         work.execute {
             var res: Route? = null; var err: String? = null
-            try { res = try { r.route(l.latitude, l.longitude, heading, to.lat, to.lon, tolls) } catch (e: Exception) { if (heading == null) throw e; r.route(l.latitude, l.longitude, null, to.lat, to.lon, tolls) } }
+            try { res = try { r.route(l.latitude, l.longitude, heading, to.lat, to.lon, tolls, short, by) } catch (e: Exception) { if (heading == null) throw e; r.route(l.latitude, l.longitude, null, to.lat, to.lon, tolls, short, by) } }
             catch (e: Exception) { Log.e("Ploigisi", "route", e); err = "Δεν βρέθηκε δρόμος μέχρι εκεί" }
             main.post { cb(res, err) }
         }
@@ -155,13 +155,20 @@ object Nav : LocationListener {
         onChange?.invoke()
     }
 
-    private fun reset() { along = 0.0; apart = 0.0; off = 0; seg = 0; step = 1; said.clear() }
+    private fun reset() { along = 0.0; apart = 0.0; off = 0; seg = 0; step = 1; said.clear(); byNear = Double.MAX_VALUE; byAt = route?.let { r -> r.by?.let { r.nearest(it[0], it[1]).second } } ?: 0.0 }
 
     fun stop() {
         sim?.let { main.removeCallbacks(it) }; sim = null
         active = false; arrived = false; rerouting = false; route = null; after = null; hush()
         ctx.stopService(Intent(ctx, NavService::class.java))
         onChange?.invoke()
+    }
+
+    private var byAt = 0.0; private var byNear = Double.MAX_VALUE
+    /** The road the user asked for, until the car has been there or has clearly gone past it. */
+    private fun stillBy(l: Location): DoubleArray? {
+        val b = route?.by ?: return null; val m = Geo.dist(l.latitude, l.longitude, b[0], b[1])
+        return if (along > byAt - 30 || byNear < 60 || byNear < 1200 && m > byNear + 400) null else b
     }
 
     private fun measure() {
@@ -177,6 +184,7 @@ object Nav : LocationListener {
     private fun follow(l: Location) {
         val r = route ?: return
         if (arrived) return
+        r.by?.let { byNear = min(byNear, Geo.dist(l.latitude, l.longitude, it[0], it[1])) }
         val k = cos(Math.toRadians(l.latitude))
         var best = Double.MAX_VALUE; var metres = 0.0; var bi = seg; var bt = 0.0
         fun scan(a: Int, b: Int) {
@@ -235,9 +243,9 @@ object Nav : LocationListener {
         if (now - lastAgain < 2500) return
         rerouting = true; hush() // the old directions no longer count
         lastAgain = now
-        plan(d, if (l.speed > 2) (if (l.hasBearing()) l.bearing.toDouble() else bearing) else null) { r, _ ->
+        plan(d, if (l.speed > 2) (if (l.hasBearing()) l.bearing.toDouble() else bearing) else null, route?.short, stillBy(l)) { r, _ ->
             rerouting = false; off = 0
-            if (r != null && active && dest === d) { Log.i("Ploigisi", "NEW ROUTE after ${SystemClock.elapsedRealtime() - now}ms"); route = r; reset(); apart = loc?.let { min(60.0, Geo.dist(it.latitude, it.longitude, r.lat[0], r.lon[0]) - 25) }?.coerceAtLeast(0.0) ?: 0.0; measure(); say(r.steps[0].pre.ifEmpty { r.steps[0].text }, true); loc?.let { follow(it) }; routeVersion++ }
+            if (r != null && active && dest === d) { Log.i("Ploigisi", "NEW ROUTE after ${SystemClock.elapsedRealtime() - now}ms short ${r.short} by ${r.by != null}"); route = r; reset(); apart = loc?.let { min(60.0, Geo.dist(it.latitude, it.longitude, r.lat[0], r.lon[0]) - 25) }?.coerceAtLeast(0.0) ?: 0.0; measure(); say(r.steps[0].pre.ifEmpty { r.steps[0].text }, true); loc?.let { follow(it) }; routeVersion++ }
             onChange?.invoke()
         }
     }
